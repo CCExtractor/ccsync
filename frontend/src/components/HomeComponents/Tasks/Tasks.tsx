@@ -61,6 +61,7 @@ import { TaskDialog } from './TaskDialog';
 import { TaskFormData } from '../../utils/types';
 
 const db = new TasksDatabase();
+const DEFAULT_ID_SORT_ORDER = 'desc';
 export let syncTasksWithTwAndDb: () => any;
 
 export const Tasks = (
@@ -86,7 +87,9 @@ export const Tasks = (
   >({});
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [idSortOrder, setIdSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [idSortOrder, setIdSortOrder] = useState<'asc' | 'desc'>(
+    DEFAULT_ID_SORT_ORDER
+  );
 
   const [newTask, setNewTask] = useState<TaskFormData>({
     description: '',
@@ -249,8 +252,10 @@ export const Tasks = (
           .equals(props.email)
           .toArray();
 
-        setTasks(sortTasksById(tasksFromDB, 'desc'));
-        setTempTasks(sortTasksById(tasksFromDB, 'desc'));
+        const sortedTasks = sortTasksById(tasksFromDB, DEFAULT_ID_SORT_ORDER);
+        setTasks(sortedTasks);
+        setTempTasks(sortedTasks);
+        setIdSortOrder(DEFAULT_ID_SORT_ORDER);
 
         const projectsSet = new Set(tasksFromDB.map((task) => task.project));
         const filteredProjects = Array.from(projectsSet)
@@ -317,9 +322,10 @@ export const Tasks = (
           .where('email')
           .equals(user_email)
           .toArray();
-        const sortedTasks = sortTasksById(updatedTasks, 'desc');
+        const sortedTasks = sortTasksById(updatedTasks, DEFAULT_ID_SORT_ORDER);
         setTasks(sortedTasks);
         setTempTasks(sortedTasks);
+        setIdSortOrder(DEFAULT_ID_SORT_ORDER);
 
         const projectsSet = new Set(sortedTasks.map((task) => task.project));
         const filteredProjects = Array.from(projectsSet)
