@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AddTaskdialog } from '../AddTaskDialog';
 import '@testing-library/jest-dom';
 
@@ -171,6 +171,59 @@ describe('AddTaskDialog Component', () => {
       expect(submitButton).toBeInTheDocument();
       fireEvent.click(submitButton);
       expect(mockProps.onSubmit).toHaveBeenCalledWith(mockProps.newTask);
+    });
+
+    test('ignores further clicks while a submission is pending', async () => {
+      let resolveSubmit: () => void = () => {};
+      mockProps.onSubmit = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveSubmit = resolve;
+          })
+      );
+      mockProps.isOpen = true;
+      render(<AddTaskdialog {...mockProps} />);
+
+      const submitButton = screen.getByRole('button', { name: /add task/i });
+      fireEvent.click(submitButton);
+      fireEvent.click(submitButton);
+
+      expect(mockProps.onSubmit).toHaveBeenCalledTimes(1);
+      const pendingButton = screen.getByRole('button', { name: /adding/i });
+      expect(pendingButton).toBeDisabled();
+
+      fireEvent.click(pendingButton);
+      expect(mockProps.onSubmit).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveSubmit();
+      });
+    });
+
+    test('allows submitting again once the pending submission settles', async () => {
+      let resolveSubmit: () => void = () => {};
+      mockProps.onSubmit = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveSubmit = resolve;
+          })
+      );
+      mockProps.isOpen = true;
+      render(<AddTaskdialog {...mockProps} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /add task/i }));
+      await act(async () => {
+        resolveSubmit();
+      });
+
+      const submitButton = screen.getByRole('button', { name: /add task/i });
+      expect(submitButton).toBeEnabled();
+      fireEvent.click(submitButton);
+      expect(mockProps.onSubmit).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        resolveSubmit();
+      });
     });
   });
 
