@@ -2179,30 +2179,42 @@ describe('Tasks Component', () => {
   });
 
   describe('Column sorting', () => {
-    test('clicking the ID header toggles ID sort order', async () => {
+    const visibleTaskIds = () =>
+      screen
+        .getAllByTestId(/^task-row-/)
+        .map((row) => Number(row.id.replace('task-row-', '')));
+
+    test('the first ID click sorts ascending and the next restores descending order', async () => {
       render(<Tasks {...mockProps} />);
       await screen.findByText('Task 12');
 
-      const idHeader = screen.getByText('ID').closest('th') as HTMLElement;
-      // State starts as 'asc' while the loaded list is already desc, so the first
-      // click re-applies desc. The second click sorts ascending and reverses rows.
-      await act(async () => {
-        fireEvent.click(idHeader);
-      });
-      const afterFirst = screen
-        .getAllByTestId(/task-row-/)
-        .map((row) => row.getAttribute('data-testid'));
+      const idHeader = screen.getByRole('columnheader', { name: 'ID' });
+      const initialOrder = visibleTaskIds();
+      expect(initialOrder).toEqual([1, 17, 16, 15, 14, 13, 12, 11, 10, 9]);
 
-      await act(async () => {
-        fireEvent.click(idHeader);
-      });
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual(initialOrder);
+    });
+
+    test('the first ID click after sync sorts ascending again', async () => {
+      render(<Tasks {...mockProps} />);
+      await screen.findByText('Task 12');
+
+      const idHeader = screen.getByRole('columnheader', { name: 'ID' });
+      const initialOrder = visibleTaskIds();
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+      fireEvent.click(screen.getAllByText('Sync')[0]);
       await waitFor(() => {
-        const afterSecond = screen
-          .getAllByTestId(/task-row-/)
-          .map((row) => row.getAttribute('data-testid'));
-        expect(afterSecond).not.toEqual(afterFirst);
+        expect(visibleTaskIds()).toEqual(initialOrder);
       });
+
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     });
 
     test('clicking the Status header reorders tasks by status', async () => {
