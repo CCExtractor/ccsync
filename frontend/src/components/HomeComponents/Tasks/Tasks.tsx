@@ -183,7 +183,7 @@ export const Tasks = (
         e.preventDefault();
         const task = currentTasks[selectedIndex];
         if (task) {
-          document.getElementById(`task-row-${task.id}`)?.click();
+          document.getElementById(`task-row-${task.uuid}`)?.click();
         }
       }
     };
@@ -1086,11 +1086,11 @@ export const Tasks = (
       if (!showReports && !_isDialogOpen) {
         const task = currentTasks[selectedIndex];
         if (!task) return;
-        const openBtn = document.getElementById(`task-row-${task.id}`);
+        const openBtn = document.getElementById(`task-row-${task.uuid}`);
         openBtn?.click();
         setTimeout(() => {
           const confirmBtn = document.getElementById(
-            `mark-task-complete-${task.id}`
+            `mark-task-complete-${task.uuid}`
           );
           confirmBtn?.click();
         }, 200);
@@ -1099,7 +1099,7 @@ export const Tasks = (
           const task = currentTasks[selectedIndex];
           if (!task) return;
           const confirmBtn = document.getElementById(
-            `mark-task-complete-${task.id}`
+            `mark-task-complete-${task.uuid}`
           );
           confirmBtn?.click();
         }
@@ -1114,11 +1114,11 @@ export const Tasks = (
       if (!showReports && !_isDialogOpen) {
         const task = currentTasks[selectedIndex];
         if (!task) return;
-        const openBtn = document.getElementById(`task-row-${task.id}`);
+        const openBtn = document.getElementById(`task-row-${task.uuid}`);
         openBtn?.click();
         setTimeout(() => {
           const confirmBtn = document.getElementById(
-            `mark-task-as-deleted-${task.id}`
+            `mark-task-as-deleted-${task.uuid}`
           );
           confirmBtn?.click();
         }, 200);
@@ -1127,7 +1127,7 @@ export const Tasks = (
           const task = currentTasks[selectedIndex];
           if (!task) return;
           const confirmBtn = document.getElementById(
-            `mark-task-as-deleted-${task.id}`
+            `mark-task-as-deleted-${task.uuid}`
           );
           confirmBtn?.click();
         }
