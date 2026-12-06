@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -44,6 +44,24 @@ export const AddTaskdialog = ({
   const [annotationInput, setAnnotationInput] = useState('');
   const [dependencySearch, setDependencySearch] = useState('');
   const [showDependencyResults, setShowDependencyResults] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // A ref, not just state, so a second click in the same tick is still blocked.
+  const isSubmittingRef = useRef(false);
+
+  const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
+    const result = onSubmit(newTask);
+    if (!result || typeof result.then !== 'function') return;
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      await result;
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
 
   const handleDialogOpenChange = (open: boolean) => {
     onOpenChange?.(open);
@@ -647,11 +665,11 @@ export const AddTaskdialog = ({
           </Button>
           <Button
             className="bg-gradient-to-r from-[#F596D3] to-[#D247BF] hover:from-[#F596D3] hover:to-[#D247BF] text-white"
-            onClick={() => {
-              onSubmit(newTask);
-            }}
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
           >
-            Add Task
+            {isSubmitting ? 'Adding...' : 'Add Task'}
           </Button>
         </DialogFooter>
       </DialogContent>
