@@ -2,23 +2,14 @@ package tw
 
 import (
 	"ccsync_backend/models"
-	"ccsync_backend/utils"
-	"encoding/json"
-	"fmt"
+	"context"
 )
 
-// export the tasks so as to add them to DB
 func ExportTasks(tempDir string) ([]models.Task, error) {
-	output, err := utils.ExecTaskOutputInDir(tempDir, "export")
-	if err != nil {
-		return nil, fmt.Errorf("error executing Taskwarrior export command: %v", err)
-	}
+	return ExportTasksWithCommander(context.Background(), DefaultCommander, tempDir)
+}
 
-	// Parse the exported tasks
-	var tasks []models.Task
-	if err := json.Unmarshal(output, &tasks); err != nil {
-		return nil, fmt.Errorf("error parsing tasks: %v", err)
-	}
-
-	return tasks, nil
+func ExportTasksWithCommander(ctx context.Context, cmdr Commander, tempDir string) ([]models.Task, error) {
+	executor := NewTaskExecutor(cmdr, tempDir)
+	return executor.ExportTasks(ctx)
 }
