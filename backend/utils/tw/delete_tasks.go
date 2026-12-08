@@ -2,40 +2,34 @@ package tw
 
 import (
 	"ccsync_backend/utils"
+	"context"
 	"fmt"
 	"os"
 )
 
+// DeleteTasksInTaskwarrior deletes multiple tasks using the default commander.
+// For testing, use DeleteTasksInTaskwarriorWithCommander.
 func DeleteTasksInTaskwarrior(email, encryptionSecret, uuid string, taskUUIDs []string) (map[string]string, error) {
+	return DeleteTasksInTaskwarriorWithCommander(context.Background(), DefaultCommander, email, encryptionSecret, uuid, taskUUIDs)
+}
+
+// DeleteTasksInTaskwarriorWithCommander deletes multiple tasks using the provided commander.
+func DeleteTasksInTaskwarriorWithCommander(ctx context.Context, cmdr Commander, email, encryptionSecret, uuid string, taskUUIDs []string) (map[string]string, error) {
 	failedTasks := make(map[string]string)
 
 	tempDir, err := os.MkdirTemp("", utils.SafeTempDirPrefix("taskwarrior-", email))
-
 	if err != nil {
 		return nil, fmt.Errorf("failed to create temporary directory: %v", err)
 	}
 	defer os.RemoveAll(tempDir)
 
-	origin := os.Getenv("CONTAINER_ORIGIN")
-	if err := SetTaskwarriorConfig(tempDir, encryptionSecret, origin, uuid); err != nil {
-		return nil, err
-	}
-
-	if err := SyncTaskwarrior(tempDir); err != nil {
-		return nil, err
-	}
-
-	for _, taskuuid := range taskUUIDs {
-		if err := utils.ExecTaskInDir(tempDir, taskuuid, "delete", "rc.confirmation=off"); err != nil {
-			failedTasks[taskuuid] = err.Error()
-			continue
+	executor := NewTaskExecutor(cmdr, tempDir)
+	if err := executor.DeleteTasks(ctx, uuid, email, encryptionSecret, taskUUIDs); err != nil {
+		for _, taskUUID := range taskUUIDs {
+			if _, ok := failedTasks[taskUUID]; !ok {
+				failedTasks[taskUUID] = err.Error()
+			}
 		}
 	}
-
-	// Sync Taskwarrior again
-	if err := SyncTaskwarrior(tempDir); err != nil {
-		return failedTasks, err
-	}
-
 	return failedTasks, nil
 }

@@ -1,14 +1,14 @@
 package tw
 
 import (
-	"ccsync_backend/utils"
-	"fmt"
+	"context"
 )
 
-// sync the user's tasks to all of their TW clients
 func SyncTaskwarrior(tempDir string) error {
-	if err := utils.ExecTaskInDir(tempDir, "sync"); err != nil {
-		return fmt.Errorf("error syncing Taskwarrior: %v", err)
-	}
-	return nil
+	return SyncTaskwarriorWithCommander(context.Background(), DefaultCommander, tempDir)
+}
+
+func SyncTaskwarriorWithCommander(ctx context.Context, cmdr Commander, tempDir string) error {
+	executor := NewTaskExecutor(cmdr, tempDir)
+	return executor.Sync(ctx)
 }
