@@ -193,8 +193,8 @@ export const TaskDialog = ({
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange} key={index}>
       <DialogTrigger asChild>
         <TableRow
-          data-testid={`task-row-${task.id}`}
-          id={`task-row-${task.id}`}
+          data-testid={`task-row-${task.uuid}`}
+          id={`task-row-${task.uuid}`}
           key={index}
           className={`border-b cursor-pointer hover:dark:bg-muted/50 hover:bg-black/15 ${
             selectedIndex === index ? 'dark:bg-muted/50 bg-black/15' : ''
@@ -355,8 +355,8 @@ export const TaskDialog = ({
                         ref={(element) =>
                           (inputRefs.current.description = element)
                         }
-                        id={`description-${task.id}`}
-                        name={`description-${task.id}`}
+                        id={`description-${task.uuid}`}
+                        name={`description-${task.uuid}`}
                         type="text"
                         value={editState.editedDescription}
                         onChange={(e) =>
@@ -1709,7 +1709,7 @@ export const TaskDialog = ({
             <Dialog>
               <DialogTrigger asChild className="mr-5">
                 <Button
-                  id={`mark-task-complete-${task.id}`}
+                  id={`mark-task-complete-${task.uuid}`}
                   aria-label="complete task"
                 >
                   Mark As Completed <Key label="c" />
@@ -1748,7 +1748,7 @@ export const TaskDialog = ({
             <Dialog>
               <DialogTrigger asChild>
                 <Button
-                  id={`mark-task-as-deleted-${task.id}`}
+                  id={`mark-task-as-deleted-${task.uuid}`}
                   className="mr-4"
                   variant={'destructive'}
                   aria-label="delete task"
