@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AddTaskdialog } from '../AddTaskDialog';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
 jest.mock('date-fns', () => ({
@@ -711,22 +712,25 @@ describe('AddTaskDialog Component', () => {
       expect(screen.queryByText('Second task')).not.toBeInTheDocument();
     });
 
-    // TODO: Fix flaky test
-    // test('adds dependency when search result is clicked', () => {
-    //   render(<AddTaskdialog {...mockProps} />);
-    //   const searchInput = screen.getByPlaceholderText(
-    //     'Search and select tasks this depends on...'
-    //   );
-    //   fireEvent.change(searchInput, { target: { value: 'First' } });
-    //   const taskResult = screen.getByText('First task');
+    test('adds a dependency without replacing existing selections', async () => {
+      const user = userEvent.setup();
+      mockProps.newTask.depends = ['task-2'];
+      render(<AddTaskdialog {...mockProps} />);
+      const searchInput = screen.getByPlaceholderText(
+        'Search and select tasks this depends on...'
+      );
+      await user.type(searchInput, 'First');
+      await user.click(screen.getByText('First task'));
 
-    //   fireEvent.click(taskResult);
-
-    //   expect(mockProps.setNewTask).toHaveBeenCalledWith({
-    //     ...mockProps.newTask,
-    //     depends: ['task-1'],
-    //   });
-    // });
+      expect(mockProps.setNewTask).toHaveBeenCalledTimes(1);
+      expect(mockProps.setNewTask).toHaveBeenCalledWith({
+        ...mockProps.newTask,
+        depends: ['task-2', 'task-1'],
+      });
+      expect(searchInput).toHaveValue('');
+      expect(screen.queryByText('First task')).not.toBeInTheDocument();
+      expect(mockProps.onSubmit).not.toHaveBeenCalled();
+    });
 
     test('shows results when input is focused with existing text', () => {
       render(<AddTaskdialog {...mockProps} />);
