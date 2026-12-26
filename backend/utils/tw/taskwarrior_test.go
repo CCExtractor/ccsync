@@ -1,309 +1,442 @@
 package tw
 
 import (
-	"ccsync_backend/models"
-	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
+
+	"ccsync_backend/models"
+	"ccsync_backend/utils"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestSetTaskwarriorConfig(t *testing.T) {
-	err := SetTaskwarriorConfig("./", "encryption_secret", "container_origin", "client_id")
-	if err != nil {
-		t.Errorf("SetTaskwarriorConfig() failed: %v", err)
-	} else {
-		fmt.Println("SetTaskwarriorConfig test passed")
+func configCalls(secret, origin, uuid string) [][]string {
+	return [][]string{
+		{"config", "sync.encryption_secret", secret, "rc.confirmation=off"},
+		{"config", "sync.server.origin", origin, "rc.confirmation=off"},
+		{"config", "sync.server.client_id", uuid, "rc.confirmation=off"},
 	}
+}
+
+func expectedCalls(secret, origin, uuid string, rest ...[]string) [][]string {
+	calls := configCalls(secret, origin, uuid)
+	return append(calls, rest...)
+}
+
+func assertTaskCalls(t *testing.T, calls []recordedTaskCall, want [][]string) {
+	t.Helper()
+	got := make([][]string, len(calls))
+	for i, call := range calls {
+		got[i] = call.Args
+	}
+	assert.Equal(t, want, got)
+}
+
+func assertIsolatedCalls(t *testing.T, calls []recordedTaskCall, wantDir string) {
+	t.Helper()
+	require.NotEmpty(t, calls)
+	for i, call := range calls {
+		assert.Equal(t, wantDir, call.Dir, "call %d working directory", i)
+		assert.Equal(t, wantDir, call.TaskData, "call %d TASKDATA", i)
+		assert.Equal(t, filepath.Join(wantDir, "taskrc"), call.TaskRC, "call %d TASKRC", i)
+	}
+}
+
+func TestSetTaskwarriorConfig(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{})
+	tempDir := t.TempDir()
+
+	err := SetTaskwarriorConfig(tempDir, "secret", "https://sync.example", "client-uuid")
+	require.NoError(t, err)
+
+	calls := fake.calls(t)
+	assertTaskCalls(t, calls, configCalls("secret", "https://sync.example", "client-uuid"))
+	assertIsolatedCalls(t, calls, tempDir)
+}
+
+func TestSetTaskwarriorConfig_ErrorPropagates(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{failContains: "sync.server.origin"})
+
+	err := SetTaskwarriorConfig(t.TempDir(), "secret", "https://sync.example", "client-uuid")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error setting Taskwarrior config")
+	assert.Len(t, fake.calls(t), 2)
 }
 
 func TestSyncTaskwarrior(t *testing.T) {
-	err := SyncTaskwarrior("./")
-	if err != nil {
-		t.Errorf("SyncTaskwarrior failed: %v", err)
-	} else {
-		fmt.Println("Sync Dir test passed")
-	}
+	fake := installFakeTask(t, fakeTaskOptions{})
+	tempDir := t.TempDir()
+
+	err := SyncTaskwarrior(tempDir)
+	require.NoError(t, err)
+
+	calls := fake.calls(t)
+	assertTaskCalls(t, calls, [][]string{{"sync"}})
+	assertIsolatedCalls(t, calls, tempDir)
 }
 
-func TestEditTaskInATaskwarrior(t *testing.T) {
-	err := EditTaskInTaskwarrior("uuid", "taskuuid", "email", "encryptionSecret", "description", "project", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-30T18:30:00.000Z", "2025-12-01T18:30:00.000Z", "weekly", []string{}, []string{}, []models.Annotation{{Description: "test annotation"}})
-	if err != nil {
-		t.Errorf("EditTaskInTaskwarrior() failed: %v", err)
-	} else {
-		fmt.Println("Edit test passed")
-	}
+func TestSyncTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failExact: "sync"})
+
+	err := SyncTaskwarrior(t.TempDir())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error syncing Taskwarrior")
 }
 
 func TestExportTasks(t *testing.T) {
-	task, err := ExportTasks("./")
-	if task != nil && err == nil {
-		fmt.Println("Task export test passed")
-	} else {
-		t.Errorf("ExportTasks() failed: %v", err)
-	}
+	fake := installFakeTask(t, fakeTaskOptions{
+		exportOutput: `[{"uuid":"task-1","description":"Write tests","status":"pending"}]`,
+	})
+	tempDir := t.TempDir()
+
+	tasks, err := ExportTasks(tempDir)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Equal(t, "task-1", tasks[0].UUID)
+	assert.Equal(t, "Write tests", tasks[0].Description)
+
+	calls := fake.calls(t)
+	assertTaskCalls(t, calls, [][]string{{"export"}})
+	assertIsolatedCalls(t, calls, tempDir)
 }
 
-func TestAddTaskToTaskwarrior(t *testing.T) {
+func TestExportTasks_InvalidJSON(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{exportOutput: "not-json"})
+
+	_, err := ExportTasks(t.TempDir())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error parsing tasks")
+}
+
+func TestExportTasks_CommandError(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failExact: "export"})
+
+	_, err := ExportTasks(t.TempDir())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error executing Taskwarrior export")
+}
+
+func TestAddTaskToTaskwarrior_ArgumentsAndFlow(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{latestIDs: "42\n"})
 	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "",
+		Email:            "user@example.com",
+		EncryptionSecret: "secret",
+		UUID:             "client-uuid",
+		Description:      "Ship release",
+		Project:          "ccsync",
 		Priority:         "H",
 		Start:            "2025-03-01",
-		EntryDate:        "2025-03-01",
-		WaitDate:         "2025-03-01",
-		End:              "2025-03-03",
+		EntryDate:        "2025-03-02",
+		WaitDate:         "2025-03-03",
+		End:              "2025-03-05",
 		Recur:            "daily",
-		Tags:             []string{},
-		Annotations:      []models.Annotation{{Description: "note"}},
-		Depends:          []string{},
+		Tags:             []string{"work", "high priority", ""},
+		Annotations:      []models.Annotation{{Description: "first note"}, {Description: ""}, {Description: "second note"}},
+		Depends:          []string{"dep-a", "dep-b"},
 	}
-	err := AddTaskToTaskwarrior(req, "2025-03-03T10:30:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior failed: %v", err)
-	} else {
-		fmt.Println("Add task passed")
-	}
+
+	err := AddTaskToTaskwarrior(req, "2025-03-04T10:30:00")
+	require.NoError(t, err)
+
+	calls := fake.calls(t)
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{
+			"add", "Ship release", "project:ccsync", "priority:H", "due:2025-03-04T10:30:00",
+			"start:2025-03-01", "depends:dep-a,dep-b", "entry:2025-03-02", "wait:2025-03-03",
+			"recur:daily", "+work", "+high_priority",
+		},
+		[]string{"+LATEST", "_ids"},
+		[]string{"rc.confirmation=off", "42", "done", "end:2025-03-05"},
+		[]string{"rc.confirmation=off", "42", "annotate", "first note"},
+		[]string{"rc.confirmation=off", "42", "annotate", "second note"},
+		[]string{"sync"},
+	)
+	assertTaskCalls(t, calls, want)
+
+	tempDir := calls[0].Dir
+	assertIsolatedCalls(t, calls, tempDir)
+	_, err = os.Stat(tempDir)
+	assert.True(t, os.IsNotExist(err), "temp dir %q should be removed after call", tempDir)
 }
 
-func TestAddTaskToTaskwarriorWithWaitDate(t *testing.T) {
-	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "project",
-		Priority:         "H",
-		Start:            "2025-03-04",
-		EntryDate:        "2025-03-04",
-		WaitDate:         "2025-03-04",
-		End:              "2025-03-04",
-		Recur:            "",
-		Tags:             []string{},
-		Annotations:      []models.Annotation{},
-		Depends:          []string{},
-	}
-	err := AddTaskToTaskwarrior(req, "2025-03-03T14:00:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior with wait date failed: %v", err)
-	} else {
-		fmt.Println("Add task with wait date passed")
-	}
+func TestAddTaskToTaskwarrior_Minimal(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{})
+
+	err := AddTaskToTaskwarrior(models.AddTaskRequestBody{
+		Email:            "user@example.com",
+		EncryptionSecret: "secret",
+		UUID:             "client-uuid",
+		Description:      "Minimal task",
+	}, "")
+	require.NoError(t, err)
+
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{"add", "Minimal task"},
+		[]string{"sync"},
+	)
+	assertTaskCalls(t, fake.calls(t), want)
 }
 
-func TestAddTaskToTaskwarriorWithEntryDate(t *testing.T) {
-	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "project",
-		Priority:         "H",
-		Start:            "2025-03-04",
-		EntryDate:        "2025-03-04",
-		WaitDate:         "2025-03-04",
-		End:              "2025-03-10",
-		Recur:            "",
-		Tags:             []string{},
-		Annotations:      []models.Annotation{},
-		Depends:          []string{},
-	}
-	err := AddTaskToTaskwarrior(req, "2025-03-05T16:30:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior failed: %v", err)
-	} else {
-		fmt.Println("Add task with entry date passed ")
-	}
+func TestAddTaskToTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failContains: "add Ship release"})
+
+	err := AddTaskToTaskwarrior(models.AddTaskRequestBody{
+		Email:            "user@example.com",
+		EncryptionSecret: "secret",
+		UUID:             "client-uuid",
+		Description:      "Ship release",
+	}, "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to add task")
+}
+
+func TestEditTaskInTaskwarrior_ModifyArguments(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{})
+
+	err := EditTaskInTaskwarrior(
+		"client-uuid", "task-uuid", "user@example.com", "secret",
+		"Updated task", "Project",
+		"2025-12-27T14:30:00", "2025-12-30T00:00:00", "2025-12-29",
+		"2025-12-31", "2025-12-28", "weekly",
+		[]string{"+urgent", "-old", "new-tag"},
+		[]string{"dep-1", "dep-2"},
+		nil,
+	)
+	require.NoError(t, err)
+
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{
+			"task-uuid", "modify", "Updated task", "project:Project",
+			"wait:2025-12-29T00:00:00", "start:2025-12-27T14:30:00",
+			"entry:2025-12-30T00:00:00", "end:2025-12-31",
+			"depends:dep-1,dep-2", "due:2025-12-28T00:00:00", "recur:weekly",
+			"+urgent", "-old", "+new-tag",
+		},
+		[]string{"sync"},
+	)
+	assertTaskCalls(t, fake.calls(t), want)
+}
+
+func TestEditTaskInTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failContains: "modify Updated task"})
+
+	err := EditTaskInTaskwarrior(
+		"client-uuid", "task-uuid", "user@example.com", "secret",
+		"Updated task", "", "", "", "", "", "", "",
+		nil, nil, nil,
+	)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to edit task")
+}
+
+func TestModifyTaskInTaskwarrior_ArgumentsAndFlow(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{})
+
+	err := ModifyTaskInTaskwarrior(
+		"client-uuid", `Say "hi"`, "Project", "H", "completed", "2025-03-03",
+		"user@example.com", "secret", "task-uuid",
+		[]string{"+urgent", "-work", "normal"},
+		[]string{"dep-1", "dep-2"},
+	)
+	require.NoError(t, err)
+
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{"task-uuid", "modify", `description:"Say \"hi\""`},
+		[]string{"task-uuid", "modify", "project:Project"},
+		[]string{"task-uuid", "modify", "priority:H"},
+		[]string{"task-uuid", "modify", "due:2025-03-03"},
+		[]string{"task-uuid", "modify", "depends:"},
+		[]string{"task-uuid", "modify", "depends:dep-1,dep-2"},
+		[]string{"task-uuid", "done", "rc.confirmation=off"},
+		[]string{"task-uuid", "modify", "+urgent"},
+		[]string{"task-uuid", "modify", "-work"},
+		[]string{"task-uuid", "modify", "+normal"},
+		[]string{"sync"},
+	)
+	assertTaskCalls(t, fake.calls(t), want)
+}
+
+func TestModifyTaskInTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failContains: "task-uuid modify project:Project"})
+
+	err := ModifyTaskInTaskwarrior(
+		"client-uuid", "description", "Project", "H", "pending", "2025-03-03",
+		"user@example.com", "secret", "task-uuid", nil, nil,
+	)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to edit task project")
 }
 
 func TestCompleteTaskInTaskwarrior(t *testing.T) {
-	err := CompleteTaskInTaskwarrior("email", "encryptionSecret", "client_id", "taskuuid")
-	if err != nil {
-		t.Errorf("CompleteTaskInTaskwarrior failed: %v", err)
-	} else {
-		fmt.Println("Complete task passed")
-	}
-}
+	fake := installFakeTask(t, fakeTaskOptions{})
 
-func TestAddTaskWithTags(t *testing.T) {
-	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "",
-		Priority:         "H",
-		Start:            "2025-03-01",
-		EntryDate:        "2025-03-01",
-		WaitDate:         "2025-03-01",
-		End:              "2025-03-03",
-		Recur:            "daily",
-		Tags:             []string{"work", "important"},
-		Annotations:      []models.Annotation{{Description: "note"}},
-		Depends:          []string{},
-	}
-	err := AddTaskToTaskwarrior(req, "2025-03-03T15:45:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior with tags failed: %v", err)
-	} else {
-		fmt.Println("Add task with tags passed")
-	}
-}
+	err := CompleteTaskInTaskwarrior("user@example.com", "secret", "client-uuid", "task-uuid")
+	require.NoError(t, err)
 
-func TestAddTaskToTaskwarriorWithEntryDateAndTags(t *testing.T) {
-	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "project",
-		Priority:         "H",
-		Start:            "2025-03-04",
-		EntryDate:        "2025-03-04",
-		WaitDate:         "2025-03-04",
-		End:              "2025-03-10",
-		Recur:            "",
-		Tags:             []string{"work", "important"},
-		Annotations:      []models.Annotation{},
-		Depends:          []string{},
-	}
-	err := AddTaskToTaskwarrior(req, "2025-03-05T16:00:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior with entry date and tags failed: %v", err)
-	} else {
-		fmt.Println("Add task with entry date and tags passed")
-	}
-}
-
-func TestAddTaskToTaskwarriorWithWaitDateWithTags(t *testing.T) {
-	req := models.AddTaskRequestBody{
-		Email:            "email",
-		EncryptionSecret: "encryption_secret",
-		UUID:             "clientId",
-		Description:      "description",
-		Project:          "project",
-		Priority:         "H",
-		Start:            "2025-03-04",
-		EntryDate:        "2025-03-04",
-		WaitDate:         "2025-03-04",
-		End:              "2025-03-04",
-		Recur:            "",
-		Tags:             []string{"work", "important"},
-		Annotations:      []models.Annotation{},
-		Depends:          []string{},
-	}
-	err := AddTaskToTaskwarrior(req, "2025-03-03T14:30:00")
-	if err != nil {
-		t.Errorf("AddTaskToTaskwarrior with wait date failed: %v", err)
-	} else {
-		fmt.Println("Add task with wait date and tags passed")
-	}
-}
-
-func TestEditTaskWithTagAddition(t *testing.T) {
-	err := EditTaskInTaskwarrior("uuid", "taskuuid", "email", "encryptionSecret", "description", "project", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-30T18:30:00.000Z", "2025-12-01T18:30:00.000Z", "daily", []string{"+urgent", "+important"}, []string{}, []models.Annotation{})
-	if err != nil {
-		t.Errorf("EditTaskInTaskwarrior with tag addition failed: %v", err)
-	} else {
-		fmt.Println("Edit task with tag addition passed")
-	}
-}
-
-func TestEditTaskWithTagRemoval(t *testing.T) {
-	err := EditTaskInTaskwarrior("uuid", "taskuuid", "email", "encryptionSecret", "description", "project", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-30T18:30:00.000Z", "2025-12-01T18:30:00.000Z", "monthly", []string{"-work", "-lowpriority"}, []string{}, []models.Annotation{})
-	if err != nil {
-		t.Errorf("EditTaskInTaskwarrior with tag removal failed: %v", err)
-	} else {
-		fmt.Println("Edit task with tag removal passed")
-	}
-}
-
-func TestEditTaskWithMixedTagOperations(t *testing.T) {
-	err := EditTaskInTaskwarrior("uuid", "taskuuid", "email", "encryptionSecret", "description", "project", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-29T18:30:00.000Z", "2025-11-30T18:30:00.000Z", "2025-12-01T18:30:00.000Z", "yearly", []string{"+urgent", "-work", "normal"}, []string{}, []models.Annotation{})
-	if err != nil {
-		t.Errorf("EditTaskInTaskwarrior with mixed tag operations failed: %v", err)
-	} else {
-		fmt.Println("Edit task with mixed tag operations passed")
-	}
-}
-
-func TestModifyTaskWithTags(t *testing.T) {
-	err := ModifyTaskInTaskwarrior("uuid", "description", "project", "H", "pending", "2025-03-03", "email", "encryptionSecret", "taskuuid", []string{"+urgent", "-work", "normal"}, []string{})
-	if err != nil {
-		t.Errorf("ModifyTaskInTaskwarrior with tags failed: %v", err)
-	} else {
-		fmt.Println("Modify task with tags passed")
-	}
-}
-
-func TestRemoveDependencyFromMultipleDependencies(t *testing.T) {
-	taskID := "taskuuid"
-	email := "email"
-	secret := "encryptionSecret"
-	uuid := "uuid"
-	initialDeps := []string{"uuid-1", "uuid-2", "uuid-3"}
-	updatedDeps := []string{"uuid-1", "uuid-3"}
-
-	err := ModifyTaskInTaskwarrior(
-		uuid,
-		"Test Task",
-		"project",
-		"H",
-		"pending",
-		"2025-03-03",
-		email,
-		secret,
-		taskID,
-		[]string{},
-		initialDeps,
+	calls := fake.calls(t)
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{"task-uuid", "done", "rc.confirmation=off"},
+		[]string{"sync"},
 	)
-	if err != nil {
-		t.Fatalf("failed to set initial dependencies: %v", err)
-	}
+	assertTaskCalls(t, calls, want)
+	assertIsolatedCalls(t, calls, calls[0].Dir)
+}
 
-	err = ModifyTaskInTaskwarrior(
-		uuid,
-		"Test Task",
-		"project",
-		"H",
-		"pending",
-		"2025-03-03",
-		email,
-		secret,
-		taskID,
-		[]string{},
-		updatedDeps,
+func TestCompleteTaskInTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failContains: "task-uuid done"})
+
+	err := CompleteTaskInTaskwarrior("user@example.com", "secret", "client-uuid", "task-uuid")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to mark task as done")
+}
+
+func TestDeleteTaskInTaskwarrior(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{})
+
+	err := DeleteTaskInTaskwarrior("user@example.com", "secret", "client-uuid", "task-uuid")
+	require.NoError(t, err)
+
+	calls := fake.calls(t)
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{"task-uuid", "delete", "rc.confirmation=off"},
+		[]string{"sync"},
 	)
-	if err != nil {
-		t.Fatalf("failed to update dependencies: %v", err)
-	}
-	tasks, err := ExportTasks("./")
-	if err != nil {
-		t.Fatalf("failed to export tasks: %v", err)
-	}
-	var found bool
-	expected := map[string]bool{
-		"uuid-1": true,
-		"uuid-3": true,
+	assertTaskCalls(t, calls, want)
+	assertIsolatedCalls(t, calls, calls[0].Dir)
+}
+
+func TestDeleteTaskInTaskwarrior_ErrorPropagates(t *testing.T) {
+	installFakeTask(t, fakeTaskOptions{failContains: "task-uuid delete"})
+
+	err := DeleteTaskInTaskwarrior("user@example.com", "secret", "client-uuid", "task-uuid")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to mark task as deleted")
+}
+
+func TestBulkTaskOperations(t *testing.T) {
+	operations := []struct {
+		name    string
+		command string
+		run     func([]string) (map[string]string, error)
+	}{
+		{
+			name:    "complete",
+			command: "done",
+			run: func(ids []string) (map[string]string, error) {
+				return CompleteTasksInTaskwarrior("user@example.com", "secret", "client-uuid", ids)
+			},
+		},
+		{
+			name:    "delete",
+			command: "delete",
+			run: func(ids []string) (map[string]string, error) {
+				return DeleteTasksInTaskwarrior("user@example.com", "secret", "client-uuid", ids)
+			},
+		},
 	}
 
-	for _, task := range tasks {
-		if task.UUID == taskID {
-			found = true
+	for _, op := range operations {
+		op := op
 
-			if len(task.Depends) != len(updatedDeps) {
-				t.Fatalf("expected %d dependencies, got %d", len(updatedDeps), len(task.Depends))
-			}
+		t.Run(op.name+"/success", func(t *testing.T) {
+			fake := installFakeTask(t, fakeTaskOptions{})
 
-			for _, d := range task.Depends {
-				if !expected[d] {
-					t.Fatalf("unexpected dependency found: %s", d)
-				}
-			}
-		}
+			failed, err := op.run([]string{"task-1", "task-2"})
+			require.NoError(t, err)
+			assert.Empty(t, failed)
+
+			calls := fake.calls(t)
+			want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+				[]string{"sync"},
+				[]string{"task-1", op.command, "rc.confirmation=off"},
+				[]string{"task-2", op.command, "rc.confirmation=off"},
+				[]string{"sync"},
+			)
+			assertTaskCalls(t, calls, want)
+			assertIsolatedCalls(t, calls, calls[0].Dir)
+		})
+
+		t.Run(op.name+"/partialFailure", func(t *testing.T) {
+			fake := installFakeTask(t, fakeTaskOptions{
+				failExact: "task-1 " + op.command + " rc.confirmation=off",
+			})
+
+			failed, err := op.run([]string{"task-1", "task-2"})
+			require.NoError(t, err)
+			require.Len(t, failed, 1)
+			assert.Contains(t, failed, "task-1")
+			assert.NotContains(t, failed, "task-2")
+			assert.NotEmpty(t, failed["task-1"])
+
+			calls := fake.calls(t)
+			want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+				[]string{"sync"},
+				[]string{"task-1", op.command, "rc.confirmation=off"},
+				[]string{"task-2", op.command, "rc.confirmation=off"},
+				[]string{"sync"},
+			)
+			assertTaskCalls(t, calls, want)
+		})
 	}
-	if !found {
-		t.Fatalf("task %s not found in export", taskID)
+}
+
+func TestFetchTasksFromTaskwarrior(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{
+		exportOutput: `[{"uuid":"task-1","description":"Fetched task","status":"pending","project":"ccsync","tags":["work"]}]`,
+	})
+
+	tasks, err := FetchTasksFromTaskwarrior("user@example.com", "secret", testContainerOrigin, "client-uuid")
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Equal(t, "task-1", tasks[0].UUID)
+	assert.Equal(t, "Fetched task", tasks[0].Description)
+	assert.Equal(t, []string{"work"}, tasks[0].Tags)
+
+	calls := fake.calls(t)
+	want := expectedCalls("secret", testContainerOrigin, "client-uuid",
+		[]string{"sync"},
+		[]string{"export"},
+	)
+	assertTaskCalls(t, calls, want)
+	assertIsolatedCalls(t, calls, calls[0].Dir)
+}
+
+func TestFetchTasksFromTaskwarrior_SyncErrorPropagates(t *testing.T) {
+	fake := installFakeTask(t, fakeTaskOptions{failExact: "sync"})
+
+	tasks, err := FetchTasksFromTaskwarrior("user@example.com", "secret", testContainerOrigin, "client-uuid")
+	require.Error(t, err)
+	assert.Nil(t, tasks)
+	assert.Contains(t, err.Error(), "error syncing Taskwarrior")
+
+	want := configCalls("secret", testContainerOrigin, "client-uuid")
+	want = append(want, []string{"sync"})
+	assertTaskCalls(t, fake.calls(t), want)
+}
+
+// TestExportTasks_RealTaskwarrior runs only when the real binary is installed.
+// Other operations normally require a configured Taskserver because they call
+// `task sync`; export is exercised here with real Taskwarrior output.
+func TestExportTasks_RealTaskwarrior(t *testing.T) {
+	if _, err := exec.LookPath("task"); err != nil {
+		t.Skip("taskwarrior binary is not installed")
 	}
+
+	tempDir := t.TempDir()
+	require.NoError(t, SetTaskwarriorConfig(tempDir, "secret", testContainerOrigin, "client-uuid"))
+	require.NoError(t, utils.ExecTaskInDir(tempDir, "add", "Real Taskwarrior task"))
+
+	tasks, err := ExportTasks(tempDir)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Equal(t, "Real Taskwarrior task", tasks[0].Description)
 }

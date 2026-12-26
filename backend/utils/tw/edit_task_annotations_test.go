@@ -2,38 +2,11 @@ package tw
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"ccsync_backend/models"
 )
-
-// installFakeTask puts a fake `task` executable first on PATH. It logs every
-// invocation's arguments to a file and, for `export`, prints a task that
-// already has one annotation. It returns the path of the log file.
-func installFakeTask(t *testing.T) string {
-	t.Helper()
-	binDir := t.TempDir()
-	logFile := filepath.Join(t.TempDir(), "task-calls.log")
-
-	script := `#!/bin/sh
-echo "$*" >> "$FAKE_TASK_LOG"
-for arg in "$@"; do
-	if [ "$arg" = "export" ]; then
-		echo '[{"uuid":"task-uuid","description":"x","annotations":[{"entry":"20260101T000000Z","description":"old note"}]}]'
-	fi
-done
-exit 0
-`
-	if err := os.WriteFile(filepath.Join(binDir, "task"), []byte(script), 0o755); err != nil {
-		t.Fatalf("writing fake task: %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("FAKE_TASK_LOG", logFile)
-	return logFile
-}
 
 func TestEditTaskAnnotations(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
@@ -43,7 +16,9 @@ func TestEditTaskAnnotations(t *testing.T) {
 		{"replace", `{"annotations":[{"description":"new note"}]}`, "task-uuid denotate old note\ntask-uuid annotate new note"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			logFile := installFakeTask(t)
+			fake := installFakeTask(t, fakeTaskOptions{
+				exportOutput: `[{"uuid":"task-uuid","description":"x","annotations":[{"entry":"20260101T000000Z","description":"old note"}]}]`,
+			})
 			var req models.EditTaskRequestBody
 			if err := json.Unmarshal([]byte(tc.body), &req); err != nil {
 				t.Fatal(err)
@@ -53,14 +28,10 @@ func TestEditTaskAnnotations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(logFile)
-			if err != nil {
-				t.Fatal(err)
-			}
 			var calls []string
-			for _, call := range strings.Split(string(data), "\n") {
-				if strings.Contains(call, " denotate ") || strings.Contains(call, " annotate ") {
-					calls = append(calls, call)
+			for _, call := range fake.calls(t) {
+				if len(call.Args) >= 2 && (call.Args[1] == "denotate" || call.Args[1] == "annotate") {
+					calls = append(calls, strings.Join(call.Args, " "))
 				}
 			}
 			if got := strings.Join(calls, "\n"); got != tc.want {
