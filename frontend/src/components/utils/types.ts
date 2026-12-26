@@ -123,7 +123,7 @@ export interface AddTaskDialogProps {
   setIsOpen: (value: boolean) => void;
   newTask: TaskFormData;
   setNewTask: (task: TaskFormData) => void;
-  onSubmit: (task: TaskFormData) => void;
+  onSubmit: (task: TaskFormData) => void | Promise<void>;
   isCreatingNewProject: boolean;
   setIsCreatingNewProject: (value: boolean) => void;
   uniqueProjects: string[];
