@@ -25,5 +25,5 @@ jobs:
         run: go build -v ./...
         working-directory: backend
       - name: Test with the Go CLI
-        run: go test
+        run: go test . ./controllers/... ./middleware/... ./utils
         working-directory: backend

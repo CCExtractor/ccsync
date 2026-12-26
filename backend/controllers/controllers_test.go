@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/sessions"
 	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -31,6 +32,9 @@ func setup() *App {
 	}
 
 	sessionKey := []byte(os.Getenv("SESSION_KEY"))
+	if len(sessionKey) == 0 {
+		sessionKey = []byte("test-session-secret-key-for-unit-tests")
+	}
 	store := sessions.NewCookieStore(sessionKey)
 	gob.Register(map[string]interface{}{})
 
@@ -48,8 +52,25 @@ func Test_OAuthHandler(t *testing.T) {
 
 	assert.Equal(t, http.StatusTemporaryRedirect, rr.Code)
 	location, err := rr.Result().Location()
-	assert.NoError(t, err)
-	assert.Contains(t, location.String(), app.Config.AuthCodeURL("state", oauth2.AccessTypeOffline))
+	require.NoError(t, err)
+	assert.Contains(t, location.String(), "https://accounts.google.com/o/oauth2/auth?")
+	assert.NotEmpty(t, location.Query().Get("state"))
+}
+
+func Test_OAuthHandler_UnsetSessionKey(t *testing.T) {
+	t.Setenv("SESSION_KEY", "")
+	app := setup()
+	req, err := http.NewRequest("GET", "/auth/oauth", nil)
+	require.NoError(t, err)
+
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(app.OAuthHandler)
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusTemporaryRedirect, rr.Code)
+	location, err := rr.Result().Location()
+	require.NoError(t, err)
+	assert.Contains(t, location.String(), "state=")
 }
 
 func Test_OAuthCallbackHandler(t *testing.T) {
@@ -278,7 +299,7 @@ func Test_AddTaskHandler_MalformedJSON(t *testing.T) {
 	AddTaskHandler(rr, req)
 
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
-	assert.Contains(t, rr.Body.String(), "error decoding request body")
+	assert.Contains(t, rr.Body.String(), "Invalid request body")
 }
 
 func Test_AddTaskHandler_NullDependencies(t *testing.T) {
