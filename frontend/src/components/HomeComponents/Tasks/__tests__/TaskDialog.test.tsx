@@ -150,7 +150,7 @@ describe('TaskDialog Component', () => {
 
       render(<TaskDialog {...unsyncedProps} />);
 
-      const row = screen.getByTestId(`task-row-${mockTask.id}`);
+      const row = screen.getByTestId(`task-row-${mockTask.uuid}`);
       expect(row).toHaveClass('border-l-red-500');
     });
 
@@ -162,7 +162,7 @@ describe('TaskDialog Component', () => {
 
       render(<TaskDialog {...unsyncedProps} />);
 
-      const row = screen.getByTestId(`task-row-${mockTask.id}`);
+      const row = screen.getByTestId(`task-row-${mockTask.uuid}`);
       expect(row).not.toHaveClass('border-l-red-500');
     });
 
@@ -224,7 +224,7 @@ describe('TaskDialog Component', () => {
     test('should call onOpenChange when dialog state changes', () => {
       render(<TaskDialog {...defaultProps} />);
 
-      const taskRow = screen.getByTestId(`task-row-${mockTask.id}`);
+      const taskRow = screen.getByTestId(`task-row-${mockTask.uuid}`);
       fireEvent.click(taskRow);
 
       expect(defaultProps.onSelectTask).toHaveBeenCalledWith(mockTask, 0);
@@ -1053,7 +1053,7 @@ describe('TaskDialog Component', () => {
       render(<TaskDialog {...defaultProps} isOpen={true} />);
 
       const deleteButton = document.getElementById(
-        `mark-task-as-deleted-${mockTask.id}`
+        `mark-task-as-deleted-${mockTask.uuid}`
       );
       expect(deleteButton).toBeInTheDocument();
     });

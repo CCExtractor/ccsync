@@ -93,66 +93,73 @@ jest.mock('../../BottomBar/BottomBar', () => {
   return jest.fn(() => <div>Mocked BottomBar</div>);
 });
 
+// Lets a test replace the tasks returned from the mocked IndexedDB.
+let mockDbTasksOverride: any[] | null = null;
+
 jest.mock('../hooks', () => ({
   TasksDatabase: jest.fn(() => ({
     tasks: {
       where: jest.fn(() => ({
         equals: jest.fn(() => ({
           // Mock 12 tasks to test pagination
-          toArray: jest.fn().mockResolvedValue([
-            ...Array.from({ length: 12 }, (_, i) => ({
-              id: i + 1,
-              description: `Task ${i + 1}`,
-              status: 'pending',
-              project: i % 2 === 0 ? 'ProjectA' : 'ProjectB',
-              tags: i % 3 === 0 ? ['tag1'] : ['tag2'],
-              uuid: `uuid-${i + 1}`,
-              due: i === 0 ? '20200101T120000Z' : undefined,
-            })),
-            {
-              id: 13,
-              description:
-                'Task 13: Prepare quarterly financial analysis report for review',
-              status: 'pending',
-              project: 'Finance',
-              tags: ['report', 'analysis'],
-              uuid: 'uuid-corp-1',
-            },
-            {
-              id: 14,
-              description:
-                'Task 14: Schedule client onboarding meeting with Sales team',
-              status: 'pending',
-              project: 'Sales',
-              tags: ['meeting', 'client'],
-              uuid: 'uuid-corp-2',
-            },
-            {
-              id: 15,
-              description:
-                'Task 15: Draft technical documentation for API integration module',
-              status: 'pending',
-              project: 'Engineering',
-              tags: ['documentation', 'api'],
-              uuid: 'uuid-corp-3',
-            },
-            {
-              id: 16,
-              description: 'Completed Task 1',
-              status: 'completed',
-              project: 'ProjectA',
-              tags: ['completed'],
-              uuid: 'uuid-completed-1',
-            },
-            {
-              id: 17,
-              description: 'Deleted Task 1',
-              status: 'deleted',
-              project: 'ProjectB',
-              tags: ['deleted'],
-              uuid: 'uuid-deleted-1',
-            },
-          ]),
+          toArray: jest.fn(() =>
+            Promise.resolve(
+              mockDbTasksOverride ?? [
+                ...Array.from({ length: 12 }, (_, i) => ({
+                  id: i + 1,
+                  description: `Task ${i + 1}`,
+                  status: 'pending',
+                  project: i % 2 === 0 ? 'ProjectA' : 'ProjectB',
+                  tags: i % 3 === 0 ? ['tag1'] : ['tag2'],
+                  uuid: `uuid-${i + 1}`,
+                  due: i === 0 ? '20200101T120000Z' : undefined,
+                })),
+                {
+                  id: 13,
+                  description:
+                    'Task 13: Prepare quarterly financial analysis report for review',
+                  status: 'pending',
+                  project: 'Finance',
+                  tags: ['report', 'analysis'],
+                  uuid: 'uuid-corp-1',
+                },
+                {
+                  id: 14,
+                  description:
+                    'Task 14: Schedule client onboarding meeting with Sales team',
+                  status: 'pending',
+                  project: 'Sales',
+                  tags: ['meeting', 'client'],
+                  uuid: 'uuid-corp-2',
+                },
+                {
+                  id: 15,
+                  description:
+                    'Task 15: Draft technical documentation for API integration module',
+                  status: 'pending',
+                  project: 'Engineering',
+                  tags: ['documentation', 'api'],
+                  uuid: 'uuid-corp-3',
+                },
+                {
+                  id: 16,
+                  description: 'Completed Task 1',
+                  status: 'completed',
+                  project: 'ProjectA',
+                  tags: ['completed'],
+                  uuid: 'uuid-completed-1',
+                },
+                {
+                  id: 17,
+                  description: 'Deleted Task 1',
+                  status: 'deleted',
+                  project: 'ProjectB',
+                  tags: ['deleted'],
+                  uuid: 'uuid-deleted-1',
+                },
+              ]
+            )
+          ),
           delete: jest.fn().mockResolvedValue(undefined),
         })),
       })),
@@ -1124,7 +1131,7 @@ describe('Tasks Component', () => {
     fireEvent.click(yesButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1150,7 +1157,7 @@ describe('Tasks Component', () => {
     });
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1227,7 +1234,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1257,7 +1264,7 @@ describe('Tasks Component', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1303,7 +1310,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1335,7 +1342,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1374,7 +1381,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1413,7 +1420,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1445,7 +1452,7 @@ describe('Tasks Component', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
   });
@@ -1469,7 +1476,7 @@ describe('Tasks Component', () => {
     fireEvent.click(yesButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
 
@@ -1502,7 +1509,7 @@ describe('Tasks Component', () => {
     fireEvent.click(yesButton);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).toHaveClass('border-l-red-500');
     });
 
@@ -1522,7 +1529,7 @@ describe('Tasks Component', () => {
     fireEvent.click(syncButtons[0]);
 
     await waitFor(() => {
-      const row = screen.getByTestId('task-row-12');
+      const row = screen.getByTestId('task-row-uuid-12');
       expect(row).not.toHaveClass('border-l-red-500');
     });
   });
@@ -1955,13 +1962,87 @@ describe('Tasks Component', () => {
         );
         const selectedTaskId = selectedRow
           ?.getAttribute('data-testid')
-          ?.replace('task-row-', '');
+          ?.replace('task-row-uuid-', '');
 
         fireEvent.keyDown(window, { key: 'Enter' });
 
         const dialog = await screen.findByRole('dialog');
         const idCell = within(dialog).getByText('ID:').closest('tr');
         expect(within(idCell!).getByText(selectedTaskId!)).toBeInTheDocument();
+      });
+
+      describe('rows that share numeric ID 0 (completed/deleted tasks)', () => {
+        const duplicateIdTasks = [
+          {
+            id: 0,
+            description: 'Completed A',
+            status: 'completed',
+            project: 'ProjectA',
+            tags: [],
+            uuid: 'uuid-dup-a',
+          },
+          {
+            id: 0,
+            description: 'Completed B',
+            status: 'completed',
+            project: 'ProjectA',
+            tags: [],
+            uuid: 'uuid-dup-b',
+          },
+        ];
+
+        beforeEach(() => {
+          mockDbTasksOverride = duplicateIdTasks;
+        });
+
+        afterEach(() => {
+          mockDbTasksOverride = null;
+        });
+
+        const selectSecondRow = async () => {
+          render(<Tasks {...mockProps} />);
+          await screen.findByText('Completed A');
+          hoverTasksTable();
+
+          const rows = screen.getAllByTestId(/task-row-/);
+          expect(rows).toHaveLength(2);
+          expect(rows[0].id).not.toEqual(rows[1].id);
+
+          fireEvent.keyDown(window, { key: 'ArrowDown' });
+          expect(rows[1]).toHaveAttribute('data-selected', 'true');
+          return rows[1].getAttribute('data-testid')!.replace('task-row-', '');
+        };
+
+        test('Enter opens the highlighted row, not the first match', async () => {
+          const selectedUuid = await selectSecondRow();
+
+          fireEvent.keyDown(window, { key: 'Enter' });
+
+          const dialog = await screen.findByRole('dialog');
+          expect(
+            dialog.querySelector(`#mark-task-as-deleted-${selectedUuid}`)
+          ).toBeInTheDocument();
+          expect(
+            dialog.querySelector('#mark-task-as-deleted-uuid-dup-a')
+          ).not.toBeInTheDocument();
+        });
+
+        test('d acts on the highlighted row, not the first match', async () => {
+          const selectedUuid = await selectSecondRow();
+          expect(selectedUuid).toBe('uuid-dup-b');
+
+          fireEvent.keyDown(window, { key: 'd' });
+
+          const yesButton = await screen.findByRole('button', {
+            name: /^yes$/i,
+          });
+          fireEvent.click(yesButton);
+
+          const markDeleted =
+            jest.requireMock('../tasks-utils').markTaskAsDeleted;
+          expect(markDeleted).toHaveBeenCalledTimes(1);
+          expect(markDeleted.mock.calls[0]).toContain('uuid-dup-b');
+        });
       });
 
       test('pressing "f" focuses the search input', async () => {
