@@ -2217,29 +2217,25 @@ describe('Tasks Component', () => {
       expect(visibleTaskIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     });
 
-    test('clicking the Status header reorders tasks by status', async () => {
+    test('the first Status click sorts descending and the next sorts ascending', async () => {
       render(<Tasks {...mockProps} />);
       const show = await screen.findByLabelText('Show:');
       fireEvent.change(show, { target: { value: '20' } });
       await screen.findByText('Completed Task 1');
 
-      const statusHeader = screen
-        .getByText('Status')
-        .closest('th') as HTMLElement;
-      const before = screen
-        .getAllByTestId(/task-row-/)
-        .map((row) => row.getAttribute('data-testid'));
+      const statusHeader = screen.getByRole('columnheader', { name: 'Status' });
+      const overdueId = 1;
+      const pendingIds = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+      const completedId = 16;
+      const deletedId = 17;
+      const descending = [overdueId, ...pendingIds, deletedId, completedId];
+      const ascending = [overdueId, completedId, deletedId, ...pendingIds];
 
-      await act(async () => {
-        fireEvent.click(statusHeader);
-      });
+      fireEvent.click(statusHeader);
+      expect(visibleTaskIds()).toEqual(descending);
 
-      await waitFor(() => {
-        const after = screen
-          .getAllByTestId(/task-row-/)
-          .map((row) => row.getAttribute('data-testid'));
-        expect(after).not.toEqual(before);
-      });
+      fireEvent.click(statusHeader);
+      expect(visibleTaskIds()).toEqual(ascending);
     });
   });
 
