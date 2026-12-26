@@ -24,7 +24,7 @@ func AddTaskToTaskwarrior(req models.AddTaskRequestBody, dueDate string) error {
 		return err
 	}
 
-	cmdArgs := []string{"add", req.Description}
+	cmdArgs := []string{"add"}
 	if req.Project != "" {
 		cmdArgs = append(cmdArgs, "project:"+req.Project)
 	}
@@ -70,6 +70,7 @@ func AddTaskToTaskwarrior(req models.AddTaskRequestBody, dueDate string) error {
 			}
 		}
 	}
+	cmdArgs = append(cmdArgs, "--", req.Description)
 
 	if err := utils.ExecTaskInDir(tempDir, cmdArgs...); err != nil {
 		return fmt.Errorf("failed to add task: %v\n %v", err, cmdArgs)
