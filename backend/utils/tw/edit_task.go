@@ -88,7 +88,8 @@ func EditTaskInTaskwarrior(
 		return fmt.Errorf("failed to edit task: %v", err)
 	}
 
-	if len(annotations) > 0 {
+	// An explicit empty list clears annotations. Omitted or null leaves them unchanged.
+	if annotations != nil {
 		output, err := utils.ExecTaskOutputInDir(tempDir, taskUUID, "export")
 		if err == nil {
 			var tasks []map[string]interface{}
