@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 
 	"ccsync_backend/utils"
 
@@ -80,8 +81,34 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: checkWebSocketOrigin,
 }
 
-var clients = make(map[*websocket.Conn]bool)
+var (
+	clientsMu sync.RWMutex
+	clients   = make(map[*websocket.Conn]bool)
+)
 var broadcast = make(chan JobStatus)
+
+func registerWebSocketClient(client *websocket.Conn) {
+	clientsMu.Lock()
+	clients[client] = true
+	clientsMu.Unlock()
+}
+
+func unregisterWebSocketClient(client *websocket.Conn) {
+	clientsMu.Lock()
+	delete(clients, client)
+	clientsMu.Unlock()
+}
+
+func webSocketClientsSnapshot() []*websocket.Conn {
+	clientsMu.RLock()
+	defer clientsMu.RUnlock()
+
+	snapshot := make([]*websocket.Conn, 0, len(clients))
+	for client := range clients {
+		snapshot = append(snapshot, client)
+	}
+	return snapshot
+}
 
 // AuthenticatedWebSocketHandler creates a WebSocket handler that requires authentication
 func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc {
@@ -109,11 +136,11 @@ func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc
 		}
 		defer ws.Close()
 
-		clients[ws] = true
+		registerWebSocketClient(ws)
 		for {
 			_, _, err := ws.ReadMessage()
 			if err != nil {
-				delete(clients, ws)
+				unregisterWebSocketClient(ws)
 				break
 			}
 		}
@@ -130,11 +157,11 @@ func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.Close()
 
-	clients[ws] = true
+	registerWebSocketClient(ws)
 	for {
 		_, _, err := ws.ReadMessage()
 		if err != nil {
-			delete(clients, ws)
+			unregisterWebSocketClient(ws)
 			break
 		}
 	}
@@ -147,11 +174,11 @@ func BroadcastJobStatus(jobStatus JobStatus) {
 func JobStatusManager() {
 	for {
 		jobStatus := <-broadcast
-		for client := range clients {
+		for _, client := range webSocketClientsSnapshot() {
 			err := client.WriteJSON(jobStatus)
 			if err != nil {
 				client.Close()
-				delete(clients, client)
+				unregisterWebSocketClient(client)
 			}
 		}
 	}
