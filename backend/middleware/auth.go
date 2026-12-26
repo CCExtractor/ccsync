@@ -18,7 +18,8 @@ type credentialsPayload struct {
 }
 
 // AuthMiddleware validates that the user is authenticated and injects session
-// credentials into the request body. This ensures:
+// credentials into the X-User-* request headers and, for POST requests, the
+// JSON request body. This ensures:
 // 1. Only authenticated users can access protected endpoints
 // 2. Users cannot manipulate credentials to access other users' data
 // 3. Frontend doesn't need to store/send sensitive encryption secrets
@@ -50,6 +51,13 @@ func AuthMiddleware(store *sessions.CookieStore) func(http.Handler) http.Handler
 				http.Error(w, "Authentication required", http.StatusUnauthorized)
 				return
 			}
+
+			// GET /tasks reads credentials from the X-User-* headers, so overwrite
+			// them with the session values too. Otherwise a client could send
+			// another user's credentials and have them used.
+			r.Header.Set("X-User-Email", sessionEmail)
+			r.Header.Set("X-User-UUID", sessionUUID)
+			r.Header.Set("X-Encryption-Secret", sessionSecret)
 
 			// For POST requests with JSON body, inject session credentials
 			if r.Method == http.MethodPost && r.Body != nil {
