@@ -32,7 +32,8 @@ export function exportTasksAsTXT(tasks: Task[]) {
     txtContent += `Description: ${task.description}\n`;
     txtContent += `Status: ${task.status}\n`;
     txtContent += `Project: ${task.project || 'None'}\n`;
-    txtContent += `Tags: ${task.tags.length ? task.tags.join(', ') : 'None'}\n`;
+    const tags = Array.isArray(task.tags) ? task.tags : [];
+    txtContent += `Tags: ${tags.length ? tags.join(', ') : 'None'}\n`;
     txtContent += `UUID: ${task.uuid}\n`;
     txtContent += `Entry: ${new Date(task.entry).toLocaleString()}\n`;
     txtContent += `Due: ${

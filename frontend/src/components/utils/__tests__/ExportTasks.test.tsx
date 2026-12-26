@@ -205,5 +205,38 @@ describe('ExportTasks', () => {
       expect(toast.info).toHaveBeenCalledWith('Tasks list is empty!');
       expect(mockCreateElement).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { label: 'null', tags: null as unknown as string[], expected: 'None' },
+      {
+        label: 'undefined',
+        tags: undefined as unknown as string[],
+        expected: 'None',
+      },
+      { label: 'an empty array', tags: [], expected: 'None' },
+      {
+        label: 'multiple values',
+        tags: ['work', 'urgent', 'backend'],
+        expected: 'work, urgent, backend',
+      },
+    ])('should handle tasks when tags is $label', ({ tags, expected }) => {
+      const originalBlob = global.Blob;
+      const mockBlob = jest.fn();
+      global.Blob = mockBlob;
+
+      try {
+        const taskWithTags: Task = {
+          ...mockTasks[1],
+          tags,
+        };
+
+        expect(() => exportTasksAsTXT([taskWithTags])).not.toThrow();
+        const blobContent = mockBlob.mock.calls[0][0][0];
+        expect(blobContent).toContain(`Tags: ${expected}`);
+        expect(mockClick).toHaveBeenCalledTimes(1);
+      } finally {
+        global.Blob = originalBlob;
+      }
+    });
   });
 });
