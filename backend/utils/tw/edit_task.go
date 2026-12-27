@@ -31,10 +31,6 @@ func EditTaskInTaskwarrior(
 
 	modifyArgs := []string{taskUUID, "modify"}
 
-	if description != "" {
-		modifyArgs = append(modifyArgs, description)
-	}
-
 	if project != "" {
 		modifyArgs = append(modifyArgs, "project:"+project)
 	}
@@ -82,6 +78,10 @@ func EditTaskInTaskwarrior(
 		} else {
 			modifyArgs = append(modifyArgs, "+"+tag)
 		}
+	}
+
+	if description != "" {
+		modifyArgs = append(modifyArgs, "--", description)
 	}
 
 	if err := utils.ExecTaskInDir(tempDir, modifyArgs...); err != nil {
