@@ -1,5 +1,16 @@
+import { parseISO } from 'date-fns';
 import { toast } from 'react-toastify';
 import { Task } from './types';
+
+function formatTaskTimestamp(value: string): string {
+  const parsed = parseISO(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleString();
+  }
+  return new Date(
+    value.includes('T') ? value : `${value}T00:00:00`
+  ).toLocaleString();
+}
 
 export function exportTasksAsJSON(tasks: Task[]) {
   if (!tasks || tasks.length === 0) {
@@ -35,14 +46,8 @@ export function exportTasksAsTXT(tasks: Task[]) {
     const tags = Array.isArray(task.tags) ? task.tags : [];
     txtContent += `Tags: ${tags.length ? tags.join(', ') : 'None'}\n`;
     txtContent += `UUID: ${task.uuid}\n`;
-    txtContent += `Entry: ${new Date(task.entry).toLocaleString()}\n`;
-    txtContent += `Due: ${
-      task.due
-        ? new Date(
-            task.due.includes('T') ? task.due : `${task.due}T00:00:00`
-          ).toLocaleString()
-        : 'None'
-    }\n`;
+    txtContent += `Entry: ${formatTaskTimestamp(task.entry)}\n`;
+    txtContent += `Due: ${task.due ? formatTaskTimestamp(task.due) : 'None'}\n`;
     txtContent += `----------------------------------------\n\n`;
   });
 
