@@ -238,5 +238,58 @@ describe('ExportTasks', () => {
         global.Blob = originalBlob;
       }
     });
+
+    it('should format compact Taskwarrior UTC timestamps identically to extended ISO strings', () => {
+      const originalBlob = global.Blob;
+      const mockBlob = jest.fn();
+      global.Blob = mockBlob;
+
+      try {
+        const compactTask: Task = {
+          ...mockTasks[0],
+          entry: '20261226T070000Z',
+          due: '20261227T090000Z',
+        };
+        const isoTask: Task = {
+          ...mockTasks[0],
+          entry: '2026-12-26T07:00:00Z',
+          due: '2026-12-27T09:00:00Z',
+        };
+
+        exportTasksAsTXT([compactTask]);
+        exportTasksAsTXT([isoTask]);
+
+        const compactOutput = mockBlob.mock.calls[0][0][0] as string;
+        const isoOutput = mockBlob.mock.calls[1][0][0] as string;
+
+        expect(compactOutput).not.toContain('Invalid Date');
+        expect(compactOutput).toBe(isoOutput);
+      } finally {
+        global.Blob = originalBlob;
+      }
+    });
+
+    it('should format date-only due strings without Invalid Date', () => {
+      const originalBlob = global.Blob;
+      const mockBlob = jest.fn();
+      global.Blob = mockBlob;
+
+      try {
+        const dateOnlyTask: Task = {
+          ...mockTasks[0],
+          due: '2026-12-27',
+        };
+
+        exportTasksAsTXT([dateOnlyTask]);
+        const output = mockBlob.mock.calls[0][0][0] as string;
+
+        expect(output).not.toContain('Invalid Date');
+        expect(output).toContain(
+          `Due: ${new Date('2026-12-27T00:00:00').toLocaleString()}`
+        );
+      } finally {
+        global.Blob = originalBlob;
+      }
+    });
   });
 });
