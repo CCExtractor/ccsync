@@ -28,6 +28,18 @@ import { format } from 'date-fns';
 import { Clock, Tag as TagIcon, FileText, Link2, Repeat } from 'lucide-react';
 import { MultiSelect } from './MultiSelect';
 
+/**
+ * Parses a task date string into local time, appending T00:00:00 to
+ * date-only strings ("yyyy-MM-dd") so JS does not parse them as UTC midnight.
+ */
+const parseTaskDate = (value?: string): Date | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const parsed = new Date(value.includes('T') ? value : `${value}T00:00:00`);
+  return isNaN(parsed.getTime()) ? undefined : parsed;
+};
+
 export const AddTaskdialog = ({
   onOpenChange,
   isOpen,
@@ -255,15 +267,7 @@ export const AddTaskdialog = ({
                   </span>
                 </Label>
                 <DateTimePicker
-                  date={
-                    newTask.due
-                      ? new Date(
-                          newTask.due.includes('T')
-                            ? newTask.due
-                            : `${newTask.due}T00:00:00`
-                        )
-                      : undefined
-                  }
+                  date={parseTaskDate(newTask.due)}
                   onDateTimeChange={(date, hasTime) => {
                     setNewTask({
                       ...newTask,
@@ -289,7 +293,7 @@ export const AddTaskdialog = ({
                 <div className="space-y-2">
                   <Label htmlFor="start">Start Date</Label>
                   <DatePicker
-                    date={newTask.start ? new Date(newTask.start) : undefined}
+                    date={parseTaskDate(newTask.start)}
                     onDateChange={(date) => {
                       setNewTask({
                         ...newTask,
@@ -303,7 +307,7 @@ export const AddTaskdialog = ({
                 <div className="space-y-2">
                   <Label htmlFor="end">End Date</Label>
                   <DatePicker
-                    date={newTask.end ? new Date(newTask.end) : undefined}
+                    date={parseTaskDate(newTask.end)}
                     onDateChange={(date) => {
                       setNewTask({
                         ...newTask,
@@ -317,7 +321,7 @@ export const AddTaskdialog = ({
                 <div className="space-y-2">
                   <Label htmlFor="entry">Entry Date</Label>
                   <DatePicker
-                    date={newTask.entry ? new Date(newTask.entry) : undefined}
+                    date={parseTaskDate(newTask.entry)}
                     onDateChange={(date) => {
                       setNewTask({
                         ...newTask,
@@ -331,7 +335,7 @@ export const AddTaskdialog = ({
                 <div className="space-y-2">
                   <Label htmlFor="wait">Wait Date</Label>
                   <DatePicker
-                    date={newTask.wait ? new Date(newTask.wait) : undefined}
+                    date={parseTaskDate(newTask.wait)}
                     onDateChange={(date) => {
                       setNewTask({
                         ...newTask,
