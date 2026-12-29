@@ -870,6 +870,34 @@ describe('Tasks Component', () => {
     );
   });
 
+  test('resets to page 1 when a filter is applied on page 2', async () => {
+    const MultiSelectFilter =
+      require('@/components/ui/multi-select').MultiSelectFilter;
+    const Pagination = require('../Pagination');
+
+    render(<Tasks {...mockProps} />);
+    await screen.findByText('Task 12');
+
+    const paginationProps =
+      Pagination.mock.calls[Pagination.mock.calls.length - 1][0];
+    act(() => {
+      paginationProps.paginate(2);
+    });
+    expect(screen.getByTestId('current-page')).toHaveTextContent('2');
+
+    const statusFilter = MultiSelectFilter.mock.calls.find(
+      (call: any[]) => call[0].title === 'Status'
+    );
+    act(() => {
+      statusFilter[0].onSelectionChange(['completed']);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-page')).toHaveTextContent('1');
+    });
+    expect(await screen.findByText('Completed Task 1')).toBeInTheDocument();
+  });
+
   test('filters tasks to show only overdue tasks when status "overdue" is selected', async () => {
     const MultiSelectFilter =
       require('@/components/ui/multi-select').MultiSelectFilter;
