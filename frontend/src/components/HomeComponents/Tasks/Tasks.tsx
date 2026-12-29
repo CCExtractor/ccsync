@@ -923,6 +923,10 @@ export const Tasks = (
     pinnedTasks,
   ]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedProjects, selectedStatuses, selectedTags]);
+
   const handleSaveTags = (task: Task, updatedTags: string[]) => {
     const filteredUpdatedTags = updatedTags.filter((tag) => tag.trim() !== '');
     const originalTags = task.tags || [];
