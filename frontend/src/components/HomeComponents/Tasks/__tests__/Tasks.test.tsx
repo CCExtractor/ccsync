@@ -1808,18 +1808,36 @@ describe('Tasks Component', () => {
       });
     });
 
-    test('should sort tasks with pinned first, then overdue, then others', async () => {
+    test('keeps pinned tasks before overdue tasks when ID sorting changes', async () => {
       const { getPinnedTasks } = require('../tasks-utils');
-      getPinnedTasks.mockReturnValue(new Set(['uuid-3']));
+      getPinnedTasks.mockReturnValue(new Set(['uuid-3', 'uuid-5']));
 
       render(<Tasks {...mockProps} />);
+      await screen.findByText('Task 12');
 
-      await waitFor(async () => {
-        expect(await screen.findByText('Task 3')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Show:'), {
+        target: { value: '20' },
       });
+      await screen.findByText('Deleted Task 1');
 
-      const taskRows = screen.getAllByTestId(/task-row-/);
-      expect(taskRows.length).toBeGreaterThan(0);
+      const visibleTaskIds = () =>
+        screen
+          .getAllByTestId(/^task-row-/)
+          .map((row) => Number(row.id.replace('task-row-', '')));
+      const descendingOrder = [
+        5, 3, 1, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 4, 2,
+      ];
+
+      expect(visibleTaskIds()).toEqual(descendingOrder);
+
+      const idHeader = screen.getByRole('columnheader', { name: 'ID' });
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual([
+        3, 5, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+      ]);
+
+      fireEvent.click(idHeader);
+      expect(visibleTaskIds()).toEqual(descendingOrder);
     });
 
     test('should pass onTogglePin prop to TaskDialog', async () => {
