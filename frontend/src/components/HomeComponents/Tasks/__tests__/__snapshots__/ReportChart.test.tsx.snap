@@ -99,7 +99,7 @@ exports[`ReportChart Component using Snapshot renders correctly with one data en
       data-testid="responsive-container"
     >
       <div
-        data-chart-data="[{"name":"Project A","completed":5,"ongoing":3}]"
+        data-chart-data="[{"name":"Project A","completed":5,"ongoing":3,"overdue":1}]"
         data-testid="bar-chart"
       >
         <div
@@ -238,7 +238,7 @@ exports[`ReportChart Component using Snapshot renders correctly with several dat
       data-testid="responsive-container"
     >
       <div
-        data-chart-data="[{"name":"Project A","completed":5,"ongoing":3},{"name":"Project B","completed":10,"ongoing":7},{"name":"Project C","completed":2,"ongoing":1}]"
+        data-chart-data="[{"name":"Project A","completed":5,"ongoing":3,"overdue":1},{"name":"Project B","completed":10,"ongoing":7,"overdue":2},{"name":"Project C","completed":2,"ongoing":1,"overdue":0}]"
         data-testid="bar-chart"
       >
         <div

@@ -1,22 +1,18 @@
 import html2canvas from 'html2canvas';
 import { toast } from 'react-toastify';
-
-export interface ReportData {
-  name: string;
-  completed: number;
-  ongoing: number;
-}
+import { ReportData } from '../../utils/types';
 
 export const exportReportToCSV = (
   data: ReportData[],
   reportType: string
 ): void => {
   try {
-    const headers = ['Report Type', 'Completed', 'Ongoing'];
+    const headers = ['Report Type', 'Completed', 'Ongoing', 'Overdue'];
     const rows = data.map((item) => [
       item.name,
       item.completed.toString(),
       item.ongoing.toString(),
+      item.overdue.toString(),
     ]);
 
     const csvContent = [

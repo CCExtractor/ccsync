@@ -193,9 +193,9 @@ describe('ReportChart', () => {
   describe('Multiple Data Points', () => {
     it('handles multiple data entries', () => {
       const multiData = [
-        { name: 'Week 1', completed: 10, ongoing: 5 },
-        { name: 'Week 2', completed: 8, ongoing: 7 },
-        { name: 'Week 3', completed: 12, ongoing: 3 },
+        { name: 'Week 1', completed: 10, ongoing: 5, overdue: 1 },
+        { name: 'Week 2', completed: 8, ongoing: 7, overdue: 0 },
+        { name: 'Week 3', completed: 12, ongoing: 3, overdue: 2 },
       ];
 
       render(<ReportChart {...defaultProps} data={multiData} />);
@@ -207,7 +207,9 @@ describe('ReportChart', () => {
     });
 
     it('handles zero values', () => {
-      const zeroData = [{ name: 'Today', completed: 0, ongoing: 0 }];
+      const zeroData = [
+        { name: 'Today', completed: 0, ongoing: 0, overdue: 0 },
+      ];
 
       render(<ReportChart {...defaultProps} data={zeroData} />);
 
@@ -222,18 +224,21 @@ describe('ReportChart Component using Snapshot', () => {
     name: 'Project A',
     completed: 5,
     ongoing: 3,
+    overdue: 1,
   };
 
   const mockReportDataTwo = {
     name: 'Project B',
     completed: 10,
     ongoing: 7,
+    overdue: 2,
   };
 
   const mockReportDataThree = {
     name: 'Project C',
     completed: 2,
     ongoing: 1,
+    overdue: 0,
   };
 
   const mockDataWithOneEntry = [mockReportDataOne];

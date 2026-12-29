@@ -1,8 +1,5 @@
-import {
-  exportReportToCSV,
-  exportChartToPNG,
-  ReportData,
-} from '../report-download-utils';
+import { exportReportToCSV, exportChartToPNG } from '../report-download-utils';
+import { ReportData } from '../../../utils/types';
 import html2canvas from 'html2canvas';
 import { toast } from 'react-toastify';
 
@@ -57,8 +54,8 @@ describe('report-download-utils', () => {
 
   describe('exportReportToCSV', () => {
     const mockData: ReportData[] = [
-      { name: 'Today', completed: 5, ongoing: 3 },
-      { name: 'This Week', completed: 10, ongoing: 7 },
+      { name: 'Today', completed: 5, ongoing: 3, overdue: 2 },
+      { name: 'This Week', completed: 10, ongoing: 7, overdue: 4 },
     ];
 
     it('triggers download and shows success toast', () => {
@@ -102,6 +99,18 @@ describe('report-download-utils', () => {
 
       expect(mockLink.download).toMatch(
         /ccsync-report-with-spaces-report-\d{4}-\d{2}-\d{2}\.csv/
+      );
+    });
+
+    it('writes the completed, ongoing and overdue counts', () => {
+      const blobSpy = jest.spyOn(global, 'Blob');
+      exportReportToCSV(mockData, 'Daily Report');
+
+      expect(blobSpy).toHaveBeenCalledWith(
+        [
+          'Report Type,Completed,Ongoing,Overdue\nToday,5,3,2\nThis Week,10,7,4',
+        ],
+        expect.anything()
       );
     });
 
@@ -234,7 +243,9 @@ describe('report-download-utils', () => {
   });
 
   describe('Helper Functions', () => {
-    const mockData: ReportData[] = [{ name: 'Test', completed: 1, ongoing: 2 }];
+    const mockData: ReportData[] = [
+      { name: 'Test', completed: 1, ongoing: 2, overdue: 3 },
+    ];
 
     it('generates date-stamped filenames', () => {
       exportReportToCSV(mockData, 'Test Report');
