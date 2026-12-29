@@ -36,9 +36,7 @@ const parseTaskDate = (value?: string): Date | undefined => {
   if (!value) {
     return undefined;
   }
-  const parsed = new Date(
-    value.includes('T') ? value : `${value}T00:00:00`
-  );
+  const parsed = new Date(value.includes('T') ? value : `${value}T00:00:00`);
   return isNaN(parsed.getTime()) ? undefined : parsed;
 };
 
