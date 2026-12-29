@@ -200,6 +200,7 @@ export const modifyTaskOnBackend = async ({
   status,
   due,
   tags,
+  depends,
   backendURL,
 }: {
   email: string;
@@ -212,6 +213,7 @@ export const modifyTaskOnBackend = async ({
   status: string;
   due: string;
   tags: string[];
+  depends?: string[];
   backendURL: string;
 }) => {
   const response = await fetch(`${backendURL}modify-task`, {
@@ -228,6 +230,7 @@ export const modifyTaskOnBackend = async ({
       status,
       due,
       tags,
+      depends: depends ?? [],
     }),
     headers: {
       'Content-Type': 'application/json',

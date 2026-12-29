@@ -1009,8 +1009,6 @@ export const Tasks = (
     try {
       const priorityValue = priority === 'NONE' ? '' : priority;
 
-      setUnsyncedTaskUuids((prev) => new Set([...prev, task.uuid]));
-
       await modifyTaskOnBackend({
         email: props.email,
         encryptionSecret: props.encryptionSecret,
@@ -1022,10 +1020,29 @@ export const Tasks = (
         status: task.status,
         due: task.due || '',
         tags: task.tags || [],
+        depends: task.depends || [],
         backendURL: url.backendURL,
       });
 
+      setUnsyncedTaskUuids((prev) => new Set([...prev, task.uuid]));
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.uuid === task.uuid ? { ...t, priority: priorityValue } : t
+        )
+      );
+      setSelectedTask((prev) =>
+        prev && prev.uuid === task.uuid
+          ? { ...prev, priority: priorityValue }
+          : prev
+      );
+
       toast.success('Priority updated successfully!');
+
+      // Auto-sync after edit if enabled (on by default)
+      if (autoSyncOnEdit) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await syncTasksWithTwAndDb();
+      }
     } catch (error) {
       console.error('Failed to update priority:', error);
       toast.error('Failed to update priority. Please try again.');

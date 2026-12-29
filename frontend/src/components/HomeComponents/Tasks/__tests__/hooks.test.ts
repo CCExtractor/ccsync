@@ -569,6 +569,29 @@ describe('modifyTaskOnBackend', () => {
     expect(body.status).toBe('completed');
     expect(body.due).toBe('2025-12-31');
     expect(body.tags).toEqual(['important']);
+    expect(body.depends).toEqual([]);
+  });
+
+  test('includes depends in request body when provided', async () => {
+    (fetch as jest.Mock).mockResolvedValueOnce({ ok: true });
+
+    await modifyTaskOnBackend({
+      email: 'user@test.com',
+      encryptionSecret: 'secret',
+      UUID: 'user-uuid',
+      taskUUID: 'task-uuid-123',
+      description: 'Modified task',
+      project: 'Work',
+      priority: 'H',
+      status: 'pending',
+      due: '2025-12-31',
+      tags: ['important'],
+      depends: ['dep-uuid-1', 'dep-uuid-2'],
+      backendURL: 'http://backend/',
+    });
+
+    const body = JSON.parse((fetch as jest.Mock).mock.calls[0][1].body);
+    expect(body.depends).toEqual(['dep-uuid-1', 'dep-uuid-2']);
   });
 
   test('throws error on failure', async () => {
