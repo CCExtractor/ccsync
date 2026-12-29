@@ -61,6 +61,7 @@ export type ReportData = {
   name: string;
   completed: number;
   ongoing: number;
+  overdue: number;
 };
 
 export type AutoSyncProps = {
