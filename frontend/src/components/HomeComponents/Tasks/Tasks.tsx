@@ -119,6 +119,19 @@ export const Tasks = (
   );
   const [autoSyncOnEdit, setAutoSyncOnEdit] = useState(true);
   const tableRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+  const autoSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (autoSyncTimeoutRef.current) {
+        clearTimeout(autoSyncTimeoutRef.current);
+        autoSyncTimeoutRef.current = null;
+      }
+    };
+  }, []);
   const [hotkeysEnabled, setHotkeysEnabled] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const {
@@ -1024,6 +1037,8 @@ export const Tasks = (
         backendURL: url.backendURL,
       });
 
+      if (!isMountedRef.current) return;
+
       setUnsyncedTaskUuids((prev) => new Set([...prev, task.uuid]));
       setTasks((prev) =>
         prev.map((t) =>
@@ -1040,8 +1055,18 @@ export const Tasks = (
 
       // Auto-sync after edit if enabled (on by default)
       if (autoSyncOnEdit) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        await syncTasksWithTwAndDb();
+        await new Promise<void>((resolve) => {
+          if (autoSyncTimeoutRef.current) {
+            clearTimeout(autoSyncTimeoutRef.current);
+          }
+          autoSyncTimeoutRef.current = setTimeout(() => {
+            autoSyncTimeoutRef.current = null;
+            resolve();
+          }, 1000);
+        });
+        if (isMountedRef.current) {
+          await syncTasksWithTwAndDb();
+        }
       }
     } catch (error) {
       console.error('Failed to update priority:', error);

@@ -89,9 +89,11 @@ describe('Priority Editing', () => {
           depends: ['dep-uuid-1', 'dep-uuid-2'],
         })
       );
+      expect(
+        within(priorityRow).queryByTestId('project-select')
+      ).not.toBeInTheDocument();
+      expect(within(priorityRow).getByText('High (H)')).toBeInTheDocument();
     });
-
-    expect(await screen.findByText('High (H)')).toBeInTheDocument();
   });
 
   test('should default depends to empty array when task has no depends', async () => {
@@ -112,9 +114,11 @@ describe('Priority Editing', () => {
           depends: [],
         })
       );
+      expect(
+        within(priorityRow).queryByTestId('project-select')
+      ).not.toBeInTheDocument();
+      expect(within(priorityRow).getByText('Medium (M)')).toBeInTheDocument();
     });
-
-    expect(await screen.findByText('Medium (M)')).toBeInTheDocument();
   });
 
   test('should trigger auto-sync after priority update when autoSyncOnEdit is enabled', async () => {
@@ -131,6 +135,9 @@ describe('Priority Editing', () => {
     await waitFor(
       () => {
         expect(hooks.fetchTaskwarriorTasks).toHaveBeenCalled();
+        expect(toast.success).toHaveBeenCalledWith(
+          'Tasks synced successfully!'
+        );
       },
       { timeout: 2500 }
     );
@@ -160,9 +167,12 @@ describe('Priority Editing', () => {
       expect(toast.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to update priority')
       );
+      expect(
+        within(priorityRow).queryByTestId('project-select')
+      ).not.toBeInTheDocument();
+      expect(within(priorityRow).getByText('Low (L)')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Low (L)')).toBeInTheDocument();
     expect(screen.queryByText('High (H)')).not.toBeInTheDocument();
   });
 
