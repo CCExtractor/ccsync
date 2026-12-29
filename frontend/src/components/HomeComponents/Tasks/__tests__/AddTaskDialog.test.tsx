@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AddTaskdialog } from '../AddTaskDialog';
 import userEvent from '@testing-library/user-event';
@@ -14,38 +15,65 @@ jest.mock('date-fns', () => ({
 }));
 
 jest.mock('@/components/ui/date-picker', () => ({
-  DatePicker: ({ onDateChange, placeholder }: any) => (
-    <input
-      data-testid="date-picker"
-      placeholder={placeholder}
-      onChange={(e) => {
-        if (e.target.value) {
-          onDateChange(new Date(e.target.value));
-        } else {
-          onDateChange(undefined);
-        }
-      }}
-    />
-  ),
-}));
-
-jest.mock('@/components/ui/date-time-picker', () => ({
-  DateTimePicker: ({ onDateTimeChange, placeholder }: any) => (
-    <div>
+  DatePicker: ({ date, onDateChange, placeholder }: any) => {
+    const selectedDate =
+      date instanceof Date && !isNaN(date.getTime())
+        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+            2,
+            '0'
+          )}-${String(date.getDate()).padStart(2, '0')}`
+        : '';
+    return (
       <input
-        data-testid="date-time-picker"
+        data-testid="date-picker"
+        data-date={selectedDate}
         placeholder={placeholder}
         onChange={(e) => {
           if (e.target.value) {
-            const hasTime = e.target.value.includes('T');
-            onDateTimeChange(new Date(e.target.value), hasTime);
+            const value = e.target.value;
+            onDateChange(
+              new Date(value.includes('T') ? value : `${value}T00:00:00`)
+            );
           } else {
-            onDateTimeChange(undefined, false);
+            onDateChange(undefined);
           }
         }}
       />
-    </div>
-  ),
+    );
+  },
+}));
+
+jest.mock('@/components/ui/date-time-picker', () => ({
+  DateTimePicker: ({ date, onDateTimeChange, placeholder }: any) => {
+    const selectedDate =
+      date instanceof Date && !isNaN(date.getTime())
+        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+            2,
+            '0'
+          )}-${String(date.getDate()).padStart(2, '0')}`
+        : '';
+    return (
+      <div>
+        <input
+          data-testid="date-time-picker"
+          data-date={selectedDate}
+          placeholder={placeholder}
+          onChange={(e) => {
+            if (e.target.value) {
+              const value = e.target.value;
+              const hasTime = value.includes('T');
+              onDateTimeChange(
+                new Date(hasTime ? value : `${value}T00:00:00`),
+                hasTime
+              );
+            } else {
+              onDateTimeChange(undefined, false);
+            }
+          }}
+        />
+      </div>
+    );
+  },
 }));
 
 jest.mock('@/components/ui/select', () => {
@@ -553,6 +581,71 @@ describe('AddTaskDialog Component', () => {
             ...mockProps.newTask,
             [name]: '',
           });
+        }
+      );
+
+      test.each(dateOnlyFields)(
+        'preserves selected %s date without off-by-one shift in negative UTC timezone',
+        ({ name, placeholder }) => {
+          const originalTZ = process.env.TZ;
+          process.env.TZ = 'America/New_York';
+
+          try {
+            mockProps.isOpen = true;
+            mockProps.newTask = {
+              ...mockProps.newTask,
+              [name]: '2026-12-29',
+            };
+            render(<AddTaskdialog {...mockProps} />);
+
+            const picker = screen.getByPlaceholderText(placeholder);
+            expect(picker).toHaveAttribute('data-date', '2026-12-29');
+          } finally {
+            if (originalTZ === undefined) {
+              delete process.env.TZ;
+            } else {
+              process.env.TZ = originalTZ;
+            }
+          }
+        }
+      );
+
+      test.each(dateOnlyFields)(
+        'round-trips picked %s date without shifting back one day in negative UTC timezone',
+        ({ name, placeholder }) => {
+          const originalTZ = process.env.TZ;
+          process.env.TZ = 'America/New_York';
+
+          try {
+            let latestTask = { ...mockProps.newTask };
+            const StatefulWrapper = () => {
+              const [taskState, setTaskState] = useState({
+                ...mockProps.newTask,
+              });
+              latestTask = taskState;
+              return (
+                <AddTaskdialog
+                  {...mockProps}
+                  isOpen={true}
+                  newTask={taskState}
+                  setNewTask={setTaskState}
+                />
+              );
+            };
+
+            render(<StatefulWrapper />);
+            const picker = screen.getByPlaceholderText(placeholder);
+            fireEvent.change(picker, { target: { value: '2026-12-29' } });
+
+            expect(latestTask[name]).toBe('2026-12-29');
+            expect(picker).toHaveAttribute('data-date', '2026-12-29');
+          } finally {
+            if (originalTZ === undefined) {
+              delete process.env.TZ;
+            } else {
+              process.env.TZ = originalTZ;
+            }
+          }
         }
       );
     });
