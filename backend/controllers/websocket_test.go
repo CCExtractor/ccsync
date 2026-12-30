@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -187,14 +188,9 @@ func Test_deliverJobStatus_FailureOnlyReachesOwningUser(t *testing.T) {
 	assertNoJobStatus(t, connB, "user-b must not receive user-a's failure event")
 }
 
-func Test_AuthenticatedWebSocketHandler_UsesSessionUUIDNotQueryClientID(t *testing.T) {
-	resetWebSocketClients(t)
-
-	gob.Register(map[string]interface{}{})
-	store := sessions.NewCookieStore([]byte("test-session-key-32bytes-long!!"))
-	handler := AuthenticatedWebSocketHandler(store)
-
-	// Establish a session cookie the same way the OAuth callback would.
+// sessionCookie establishes a session the same way the OAuth callback would.
+func sessionCookie(t *testing.T, store *sessions.CookieStore, uuid string) string {
+	t.Helper()
 	seedReq := httptest.NewRequest(http.MethodGet, "/", nil)
 	seedRec := httptest.NewRecorder()
 	session, err := store.Get(seedReq, "session-name")
@@ -202,18 +198,104 @@ func Test_AuthenticatedWebSocketHandler_UsesSessionUUIDNotQueryClientID(t *testi
 	session.Values["user"] = map[string]interface{}{
 		"email": "a@example.com",
 		"id":    "1",
-		"uuid":  "session-uuid-a",
+		"uuid":  uuid,
 	}
 	require.NoError(t, session.Save(seedReq, seedRec))
 	setCookie := seedRec.Result().Header.Get("Set-Cookie")
 	require.NotEmpty(t, setCookie)
+	return setCookie
+}
+
+// Without clientsMu, Go stops the process with a concurrent map access error.
+func Test_AuthenticatedWebSocketHandler_ClientsChangeDuringDelivery(t *testing.T) {
+	resetWebSocketClients(t)
+
+	gob.Register(map[string]interface{}{})
+	store := sessions.NewCookieStore([]byte("test-session-key-32bytes-long!!"))
+	server := httptest.NewServer(AuthenticatedWebSocketHandler(store))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	header := http.Header{"Cookie": {sessionCookie(t, store, "user-a")}}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 25; j++ {
+				conn, _, err := websocket.DefaultDialer.Dial(wsURL, header)
+				if !assert.NoError(t, err) {
+					return
+				}
+				_ = conn.Close()
+			}
+		}()
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+			deliverJobStatus(JobStatus{Job: "Add Task", Status: "success", ClientID: "user-a"})
+		}
+	}
+	waitForClientCount(t, 0)
+}
+
+func Test_deliverJobStatus_SlowClientIsDroppedWithoutHoldingTheLock(t *testing.T) {
+	resetWebSocketClients(t)
+	prev := writeWait
+	writeWait = 500 * time.Millisecond
+	t.Cleanup(func() { writeWait = prev })
+
+	server := startIDTaggedWSServer(t)
+	dialWS(t, server, "user-a") // never reads
+	waitForClientCount(t, 1)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// Larger than the socket buffers, so the write blocks.
+		deliverJobStatus(JobStatus{Job: strings.Repeat("x", 32<<20), Status: "success", ClientID: "user-a"})
+	}()
+
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("the write did not block, so this test proves nothing")
+	default:
+	}
+	if assert.True(t, clientsMu.TryLock(), "the lock must be free while a client is slow") {
+		clientsMu.Unlock()
+	}
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a slow client blocked delivery past the write deadline")
+	}
+	waitForClientCount(t, 0)
+}
+
+func Test_AuthenticatedWebSocketHandler_UsesSessionUUIDNotQueryClientID(t *testing.T) {
+	resetWebSocketClients(t)
+
+	gob.Register(map[string]interface{}{})
+	store := sessions.NewCookieStore([]byte("test-session-key-32bytes-long!!"))
+	handler := AuthenticatedWebSocketHandler(store)
 
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 	header := http.Header{}
-	header.Add("Cookie", setCookie)
+	header.Add("Cookie", sessionCookie(t, store, "session-uuid-a"))
 	// Query claims a different user; session UUID must win.
 	conn, resp, err := websocket.DefaultDialer.Dial(wsURL+"?clientID=attacker-uuid", header)
 	require.NoError(t, err)

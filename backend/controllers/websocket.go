@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"ccsync_backend/utils"
 
@@ -87,6 +88,9 @@ var clients = make(map[*websocket.Conn]string)
 var clientsMu sync.RWMutex
 var broadcast = make(chan JobStatus)
 
+// writeWait is how long a client may take to accept an event before it is dropped.
+var writeWait = 10 * time.Second
+
 // AuthenticatedWebSocketHandler creates a WebSocket handler that requires authentication
 func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -140,35 +144,6 @@ func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc
 	}
 }
 
-// WebSocketHandler is kept for backward compatibility but should not be used
-// Use AuthenticatedWebSocketHandler instead
-func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
-	ws, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		utils.Logger.Error("WebSocket Upgrade Error:", err)
-		return
-	}
-	defer ws.Close()
-
-	// Unauthenticated legacy handler: register with an empty id so scoped
-	// job-status events (which always carry a ClientID) are not delivered here.
-	clientsMu.Lock()
-	clients[ws] = ""
-	clientsMu.Unlock()
-	defer func() {
-		clientsMu.Lock()
-		delete(clients, ws)
-		clientsMu.Unlock()
-	}()
-
-	for {
-		_, _, err := ws.ReadMessage()
-		if err != nil {
-			break
-		}
-	}
-}
-
 func BroadcastJobStatus(jobStatus JobStatus) {
 	broadcast <- jobStatus
 }
@@ -176,16 +151,28 @@ func BroadcastJobStatus(jobStatus JobStatus) {
 // deliverJobStatus sends a job-status event only to WebSockets registered
 // for the same ClientID as the job owner.
 func deliverJobStatus(jobStatus JobStatus) {
-	clientsMu.Lock()
-	defer clientsMu.Unlock()
+	if jobStatus.ClientID == "" {
+		return
+	}
 
+	// Write outside the lock, so a slow client cannot stop others from
+	// connecting or disconnecting.
+	clientsMu.RLock()
+	var recipients []*websocket.Conn
 	for client, clientID := range clients {
-		if jobStatus.ClientID == "" || clientID != jobStatus.ClientID {
-			continue
+		if clientID == jobStatus.ClientID {
+			recipients = append(recipients, client)
 		}
+	}
+	clientsMu.RUnlock()
+
+	for _, client := range recipients {
+		_ = client.SetWriteDeadline(time.Now().Add(writeWait))
 		if err := client.WriteJSON(jobStatus); err != nil {
 			client.Close()
+			clientsMu.Lock()
 			delete(clients, client)
+			clientsMu.Unlock()
 		}
 	}
 }
