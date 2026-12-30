@@ -2094,6 +2094,27 @@ describe('Tasks Component', () => {
       expect(screen.queryByTestId('reports-view')).not.toBeInTheDocument();
       expect(screen.getByText('Show Reports')).toBeInTheDocument();
     });
+
+    test('replaces the task table with reports and restores it on toggle', async () => {
+      render(<Tasks {...mockProps} />);
+      await screen.findByText('Task 1');
+
+      expect(screen.getByTestId('tasks-table-container')).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Show Reports'));
+      });
+
+      expect(
+        screen.queryByTestId('tasks-table-container')
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Show Tasks'));
+      });
+
+      expect(screen.getByTestId('tasks-table-container')).toBeInTheDocument();
+    });
   });
 
   describe('Project, status, and tag filters', () => {
