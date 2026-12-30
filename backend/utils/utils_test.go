@@ -223,3 +223,17 @@ func TestConvertISOToTaskwarriorFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateTaskUUIDs(t *testing.T) {
+	valid := "123e4567-e89b-12d3-a456-426614174000"
+	assert.NoError(t, ValidateTaskUUIDs(valid))
+	assert.NoError(t, ValidateTaskUUIDs(valid, strings.ToUpper(valid)))
+
+	for _, id := range []string{
+		"", "1", "not-a-uuid", "status:pending", " " + valid, valid + "\n",
+		"{" + valid + "}", "urn:uuid:" + valid, strings.ReplaceAll(valid, "-", ""),
+	} {
+		assert.Error(t, ValidateTaskUUIDs(id), "%q", id)
+		assert.Error(t, ValidateTaskUUIDs(valid, id), "%q", id)
+	}
+}

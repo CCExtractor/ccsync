@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"ccsync_backend/models"
+	"ccsync_backend/utils"
 	"ccsync_backend/utils/tw"
 	"encoding/json"
 	"fmt"
@@ -47,6 +48,10 @@ func BulkCompleteTaskHandler(w http.ResponseWriter, r *http.Request) {
 
 	if len(taskUUIDs) == 0 {
 		http.Error(w, "taskuuids is required and cannot be empty", http.StatusBadRequest)
+		return
+	}
+	if err := utils.ValidateTaskUUIDs(taskUUIDs...); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 

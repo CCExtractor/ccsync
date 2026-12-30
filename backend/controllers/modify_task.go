@@ -60,6 +60,10 @@ func ModifyTaskHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "taskUUID is required", http.StatusBadRequest)
 			return
 		}
+		if err := utils.ValidateTaskUUIDs(taskUUID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 
 		// Validate dependencies
 		origin := os.Getenv("CONTAINER_ORIGIN")

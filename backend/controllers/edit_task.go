@@ -61,6 +61,10 @@ func EditTaskHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "taskID is required", http.StatusBadRequest)
 			return
 		}
+		if err := utils.ValidateTaskUUIDs(taskUUID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 
 		// Validate dependencies
 		origin := os.Getenv("CONTAINER_ORIGIN")

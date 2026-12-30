@@ -249,7 +249,7 @@ func Test_EditTaskHandler_WithDependencies(t *testing.T) {
 		"email":            "test@example.com",
 		"encryptionSecret": "secret",
 		"UUID":             "test-uuid",
-		"taskUUID":         "task-uuid",
+		"taskUUID":         "123e4567-e89b-12d3-a456-426614174000",
 		"description":      "Edited task with dependencies",
 		"project":          "EditedProject",
 		"depends":          []string{"task-uuid-3"},
