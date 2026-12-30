@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"ccsync_backend/models"
+	"ccsync_backend/utils"
 	"ccsync_backend/utils/tw"
 	"encoding/json"
 	"fmt"
@@ -44,6 +45,10 @@ func DeleteTaskHandler(w http.ResponseWriter, r *http.Request) {
 
 		if taskuuid == "" {
 			http.Error(w, "taskuuid is required", http.StatusBadRequest)
+			return
+		}
+		if err := utils.ValidateTaskUUIDs(taskuuid); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 

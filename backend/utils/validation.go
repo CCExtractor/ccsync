@@ -1,8 +1,23 @@
 package utils
 
 import (
+	"errors"
 	"fmt"
+
+	"github.com/google/uuid"
 )
+
+// ValidateTaskUUIDs checks that every ID is a UUID in its standard 36-character form.
+// Task IDs are passed to the task command, which expects a UUID there.
+func ValidateTaskUUIDs(taskUUIDs ...string) error {
+	for _, taskUUID := range taskUUIDs {
+		// uuid.Parse alone also accepts braces, a urn prefix and no dashes.
+		if _, err := uuid.Parse(taskUUID); err != nil || len(taskUUID) != 36 {
+			return errors.New("task UUID is not valid")
+		}
+	}
+	return nil
+}
 
 // ValidateDependencies validates dependencies
 func ValidateDependencies(depends []string, currentTaskUUID string) error {
