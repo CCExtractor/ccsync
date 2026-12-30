@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"ccsync_backend/utils"
 
@@ -22,8 +24,9 @@ func getEnv() string {
 }
 
 type JobStatus struct {
-	Job    string `json:"job"`
-	Status string `json:"status"`
+	Job      string `json:"job"`
+	Status   string `json:"status"`
+	ClientID string `json:"clientID,omitempty"`
 }
 
 // checkWebSocketOrigin validates the Origin header against allowed origins
@@ -80,8 +83,13 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: checkWebSocketOrigin,
 }
 
-var clients = make(map[*websocket.Conn]bool)
+// clients maps each WebSocket to the authenticated user's UUID.
+var clients = make(map[*websocket.Conn]string)
+var clientsMu sync.RWMutex
 var broadcast = make(chan JobStatus)
+
+// writeWait is how long a client may take to accept an event before it is dropped.
+var writeWait = 10 * time.Second
 
 // AuthenticatedWebSocketHandler creates a WebSocket handler that requires authentication
 func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc {
@@ -101,6 +109,15 @@ func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc
 			return
 		}
 
+		// Prefer the session UUID over the clientID query param so a client
+		// cannot subscribe to another user's job-status events.
+		userUUID, _ := userInfo["uuid"].(string)
+		if userUUID == "" {
+			utils.Logger.Warnf("WebSocket auth failed: session user missing uuid")
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+			return
+		}
+
 		// User is authenticated, proceed with WebSocket upgrade
 		ws, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -109,33 +126,20 @@ func AuthenticatedWebSocketHandler(store *sessions.CookieStore) http.HandlerFunc
 		}
 		defer ws.Close()
 
-		clients[ws] = true
+		clientsMu.Lock()
+		clients[ws] = userUUID
+		clientsMu.Unlock()
+		defer func() {
+			clientsMu.Lock()
+			delete(clients, ws)
+			clientsMu.Unlock()
+		}()
+
 		for {
 			_, _, err := ws.ReadMessage()
 			if err != nil {
-				delete(clients, ws)
 				break
 			}
-		}
-	}
-}
-
-// WebSocketHandler is kept for backward compatibility but should not be used
-// Use AuthenticatedWebSocketHandler instead
-func WebSocketHandler(w http.ResponseWriter, r *http.Request) {
-	ws, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		utils.Logger.Error("WebSocket Upgrade Error:", err)
-		return
-	}
-	defer ws.Close()
-
-	clients[ws] = true
-	for {
-		_, _, err := ws.ReadMessage()
-		if err != nil {
-			delete(clients, ws)
-			break
 		}
 	}
 }
@@ -144,15 +148,38 @@ func BroadcastJobStatus(jobStatus JobStatus) {
 	broadcast <- jobStatus
 }
 
+// deliverJobStatus sends a job-status event only to WebSockets registered
+// for the same ClientID as the job owner.
+func deliverJobStatus(jobStatus JobStatus) {
+	if jobStatus.ClientID == "" {
+		return
+	}
+
+	// Write outside the lock, so a slow client cannot stop others from
+	// connecting or disconnecting.
+	clientsMu.RLock()
+	var recipients []*websocket.Conn
+	for client, clientID := range clients {
+		if clientID == jobStatus.ClientID {
+			recipients = append(recipients, client)
+		}
+	}
+	clientsMu.RUnlock()
+
+	for _, client := range recipients {
+		_ = client.SetWriteDeadline(time.Now().Add(writeWait))
+		if err := client.WriteJSON(jobStatus); err != nil {
+			client.Close()
+			clientsMu.Lock()
+			delete(clients, client)
+			clientsMu.Unlock()
+		}
+	}
+}
+
 func JobStatusManager() {
 	for {
 		jobStatus := <-broadcast
-		for client := range clients {
-			err := client.WriteJSON(jobStatus)
-			if err != nil {
-				client.Close()
-				delete(clients, client)
-			}
-		}
+		deliverJobStatus(jobStatus)
 	}
 }
