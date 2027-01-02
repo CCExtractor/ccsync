@@ -1053,7 +1053,7 @@ describe('TaskDialog Component', () => {
       render(<TaskDialog {...defaultProps} isOpen={true} />);
 
       const deleteButton = document.getElementById(
-        `mark-task-as-deleted-${mockTask.id}`
+        `mark-task-as-deleted-${mockTask.uuid}`
       );
       expect(deleteButton).toBeInTheDocument();
     });
