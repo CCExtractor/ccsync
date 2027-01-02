@@ -93,66 +93,71 @@ jest.mock('../../BottomBar/BottomBar', () => {
   return jest.fn(() => <div>Mocked BottomBar</div>);
 });
 
+const mockTasksOverride: { current: any[] | null } = { current: null };
+
 jest.mock('../hooks', () => ({
   TasksDatabase: jest.fn(() => ({
     tasks: {
       where: jest.fn(() => ({
         equals: jest.fn(() => ({
           // Mock 12 tasks to test pagination
-          toArray: jest.fn().mockResolvedValue([
-            ...Array.from({ length: 12 }, (_, i) => ({
-              id: i + 1,
-              description: `Task ${i + 1}`,
-              status: 'pending',
-              project: i % 2 === 0 ? 'ProjectA' : 'ProjectB',
-              tags: i % 3 === 0 ? ['tag1'] : ['tag2'],
-              uuid: `uuid-${i + 1}`,
-              due: i === 0 ? '20200101T120000Z' : undefined,
-            })),
-            {
-              id: 13,
-              description:
-                'Task 13: Prepare quarterly financial analysis report for review',
-              status: 'pending',
-              project: 'Finance',
-              tags: ['report', 'analysis'],
-              uuid: 'uuid-corp-1',
-            },
-            {
-              id: 14,
-              description:
-                'Task 14: Schedule client onboarding meeting with Sales team',
-              status: 'pending',
-              project: 'Sales',
-              tags: ['meeting', 'client'],
-              uuid: 'uuid-corp-2',
-            },
-            {
-              id: 15,
-              description:
-                'Task 15: Draft technical documentation for API integration module',
-              status: 'pending',
-              project: 'Engineering',
-              tags: ['documentation', 'api'],
-              uuid: 'uuid-corp-3',
-            },
-            {
-              id: 16,
-              description: 'Completed Task 1',
-              status: 'completed',
-              project: 'ProjectA',
-              tags: ['completed'],
-              uuid: 'uuid-completed-1',
-            },
-            {
-              id: 17,
-              description: 'Deleted Task 1',
-              status: 'deleted',
-              project: 'ProjectB',
-              tags: ['deleted'],
-              uuid: 'uuid-deleted-1',
-            },
-          ]),
+          toArray: jest.fn().mockImplementation(
+            async () =>
+              mockTasksOverride.current ?? [
+                ...Array.from({ length: 12 }, (_, i) => ({
+                  id: i + 1,
+                  description: `Task ${i + 1}`,
+                  status: 'pending',
+                  project: i % 2 === 0 ? 'ProjectA' : 'ProjectB',
+                  tags: i % 3 === 0 ? ['tag1'] : ['tag2'],
+                  uuid: `uuid-${i + 1}`,
+                  due: i === 0 ? '20200101T120000Z' : undefined,
+                })),
+                {
+                  id: 13,
+                  description:
+                    'Task 13: Prepare quarterly financial analysis report for review',
+                  status: 'pending',
+                  project: 'Finance',
+                  tags: ['report', 'analysis'],
+                  uuid: 'uuid-corp-1',
+                },
+                {
+                  id: 14,
+                  description:
+                    'Task 14: Schedule client onboarding meeting with Sales team',
+                  status: 'pending',
+                  project: 'Sales',
+                  tags: ['meeting', 'client'],
+                  uuid: 'uuid-corp-2',
+                },
+                {
+                  id: 15,
+                  description:
+                    'Task 15: Draft technical documentation for API integration module',
+                  status: 'pending',
+                  project: 'Engineering',
+                  tags: ['documentation', 'api'],
+                  uuid: 'uuid-corp-3',
+                },
+                {
+                  id: 16,
+                  description: 'Completed Task 1',
+                  status: 'completed',
+                  project: 'ProjectA',
+                  tags: ['completed'],
+                  uuid: 'uuid-completed-1',
+                },
+                {
+                  id: 17,
+                  description: 'Deleted Task 1',
+                  status: 'deleted',
+                  project: 'ProjectB',
+                  tags: ['deleted'],
+                  uuid: 'uuid-deleted-1',
+                },
+              ]
+          ),
           delete: jest.fn().mockResolvedValue(undefined),
         })),
       })),
@@ -210,6 +215,7 @@ describe('Tasks Component', () => {
   });
 
   beforeEach(() => {
+    mockTasksOverride.current = null;
     localStorageMock.clear();
     jest.clearAllMocks();
     // Disable auto-sync on edit for tests (to avoid unexpected sync calls)
@@ -1964,6 +1970,43 @@ describe('Tasks Component', () => {
         expect(within(idCell!).getByText(selectedTaskId!)).toBeInTheDocument();
       });
 
+      test('pressing "Enter" on second completed task with id 0 opens that task dialog', async () => {
+        mockTasksOverride.current = [
+          {
+            id: 0,
+            description: 'First completed zero task',
+            status: 'completed',
+            project: 'ProjectA',
+            tags: [],
+            uuid: 'uuid-completed-zero-1',
+          },
+          {
+            id: 0,
+            description: 'Second completed zero task',
+            status: 'completed',
+            project: 'ProjectB',
+            tags: [],
+            uuid: 'uuid-completed-zero-2',
+          },
+        ];
+
+        render(<Tasks {...mockProps} />);
+        await screen.findByText('Second completed zero task');
+        hoverTasksTable();
+
+        fireEvent.keyDown(window, { key: 'ArrowDown' });
+
+        const taskRows = screen.getAllByTestId('task-row-0');
+        expect(taskRows[1]).toHaveAttribute('data-selected', 'true');
+
+        fireEvent.keyDown(window, { key: 'Enter' });
+
+        const dialog = await screen.findByRole('dialog');
+        expect(
+          within(dialog).getByText('Second completed zero task')
+        ).toBeInTheDocument();
+      });
+
       test('pressing "f" focuses the search input', async () => {
         render(<Tasks {...mockProps} />);
         await screen.findByText('Task 1');
@@ -2182,7 +2225,9 @@ describe('Tasks Component', () => {
     const visibleTaskIds = () =>
       screen
         .getAllByTestId(/^task-row-/)
-        .map((row) => Number(row.id.replace('task-row-', '')));
+        .map((row) =>
+          Number(row.getAttribute('data-testid')?.replace('task-row-', ''))
+        );
 
     test('the first ID click sorts ascending and the next restores descending order', async () => {
       render(<Tasks {...mockProps} />);

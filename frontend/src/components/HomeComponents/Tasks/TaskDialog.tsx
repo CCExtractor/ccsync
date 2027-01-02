@@ -194,7 +194,7 @@ export const TaskDialog = ({
       <DialogTrigger asChild>
         <TableRow
           data-testid={`task-row-${task.id}`}
-          id={`task-row-${task.id}`}
+          id={`task-row-${task.uuid}`}
           key={index}
           className={`border-b cursor-pointer hover:dark:bg-muted/50 hover:bg-black/15 ${
             selectedIndex === index ? 'dark:bg-muted/50 bg-black/15' : ''
@@ -1709,7 +1709,7 @@ export const TaskDialog = ({
             <Dialog>
               <DialogTrigger asChild className="mr-5">
                 <Button
-                  id={`mark-task-complete-${task.id}`}
+                  id={`mark-task-complete-${task.uuid}`}
                   aria-label="complete task"
                 >
                   Mark As Completed <Key label="c" />
@@ -1748,7 +1748,7 @@ export const TaskDialog = ({
             <Dialog>
               <DialogTrigger asChild>
                 <Button
-                  id={`mark-task-as-deleted-${task.id}`}
+                  id={`mark-task-as-deleted-${task.uuid}`}
                   className="mr-4"
                   variant={'destructive'}
                   aria-label="delete task"
