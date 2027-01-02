@@ -237,7 +237,12 @@ describe('markTaskAsCompleted', () => {
   it('marks task as completed successfully', async () => {
     (fetch as jest.Mock).mockResolvedValueOnce({ ok: true });
 
-    await markTaskAsCompleted(email, encryptionSecret, UUID, taskuuid);
+    const result = await markTaskAsCompleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
 
     expect(fetch).toHaveBeenCalledWith(backendURL, {
       method: 'POST',
@@ -249,6 +254,39 @@ describe('markTaskAsCompleted', () => {
         taskuuid: taskuuid,
       }),
     });
+    expect(result).toBe(true);
+  });
+
+  it('returns false and shows an error when the API responds with non-ok', async () => {
+    (fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 500 });
+
+    const result = await markTaskAsCompleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
+
+    expect(result).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Failed to mark task as completed. Please try again.'
+    );
+  });
+
+  it('returns false and shows an error when the request fails', async () => {
+    (fetch as jest.Mock).mockRejectedValueOnce(new Error('Network failure'));
+
+    const result = await markTaskAsCompleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
+
+    expect(result).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Network error while marking task as completed. Please try again.'
+    );
   });
 });
 
@@ -266,7 +304,12 @@ describe('markTaskAsDeleted', () => {
   it('marks task as deleted successfully', async () => {
     (fetch as jest.Mock).mockResolvedValueOnce({ ok: true });
 
-    await markTaskAsDeleted(email, encryptionSecret, UUID, taskuuid);
+    const result = await markTaskAsDeleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
 
     expect(fetch).toHaveBeenCalledWith(backendURL, {
       method: 'POST',
@@ -278,6 +321,39 @@ describe('markTaskAsDeleted', () => {
         taskuuid: taskuuid,
       }),
     });
+    expect(result).toBe(true);
+  });
+
+  it('returns false and shows an error when the API responds with non-ok', async () => {
+    (fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 403 });
+
+    const result = await markTaskAsDeleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
+
+    expect(result).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Failed to delete task. Please try again.'
+    );
+  });
+
+  it('returns false and shows an error when the request fails', async () => {
+    (fetch as jest.Mock).mockRejectedValueOnce(new Error('Network Error'));
+
+    const result = await markTaskAsDeleted(
+      email,
+      encryptionSecret,
+      UUID,
+      taskuuid
+    );
+
+    expect(result).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Network error while deleting task. Please try again.'
+    );
   });
 });
 
