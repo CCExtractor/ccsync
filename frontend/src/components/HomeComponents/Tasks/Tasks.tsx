@@ -561,25 +561,29 @@ export const Tasks = (
       }
     }
 
-    setUnsyncedTaskUuids((prev) => new Set([...prev, taskuuid]));
-
-    await markTaskAsCompleted(
+    const success = await markTaskAsCompleted(
       props.email,
       props.encryptionSecret,
       props.UUID,
       taskuuid
     );
+
+    if (success) {
+      setUnsyncedTaskUuids((prev) => new Set([...prev, taskuuid]));
+    }
   };
 
   const handleMarkDelete = async (taskuuid: string) => {
-    setUnsyncedTaskUuids((prev) => new Set([...prev, taskuuid]));
-
-    await markTaskAsDeleted(
+    const success = await markTaskAsDeleted(
       props.email,
       props.encryptionSecret,
       props.UUID,
       taskuuid
     );
+
+    if (success) {
+      setUnsyncedTaskUuids((prev) => new Set([...prev, taskuuid]));
+    }
   };
 
   const handleTogglePin = (taskUuid: string) => {

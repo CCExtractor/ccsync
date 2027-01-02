@@ -72,9 +72,9 @@ export const createTasksUtilsMock = () => {
   const originalModule = jest.requireActual('../../tasks-utils');
   return {
     ...originalModule,
-    markTaskAsCompleted: jest.fn(),
+    markTaskAsCompleted: jest.fn().mockResolvedValue(true),
     bulkMarkTasksAsCompleted: jest.fn().mockResolvedValue(true),
-    markTaskAsDeleted: jest.fn(),
+    markTaskAsDeleted: jest.fn().mockResolvedValue(true),
     bulkMarkTasksAsDeleted: jest.fn().mockResolvedValue(true),
     getTimeSinceLastSync: jest
       .fn()

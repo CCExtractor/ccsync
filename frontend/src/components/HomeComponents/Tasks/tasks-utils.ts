@@ -38,11 +38,19 @@ export const markTaskAsCompleted = async (
       }),
     });
 
-    if (!response) {
+    if (!response.ok) {
       console.error('Failed to mark task as completed');
+      toast.error('Failed to mark task as completed. Please try again.');
+      return false;
     }
+
+    return true;
   } catch (error) {
     console.error('Error marking task as completed:', error);
+    toast.error(
+      'Network error while marking task as completed. Please try again.'
+    );
+    return false;
   }
 };
 
@@ -150,11 +158,17 @@ export const markTaskAsDeleted = async (
       }),
     });
 
-    if (!response) {
+    if (!response.ok) {
       console.error('Failed to mark task as deleted');
+      toast.error('Failed to delete task. Please try again.');
+      return false;
     }
+
+    return true;
   } catch (error) {
     console.error('Error marking task as deleted:', error);
+    toast.error('Network error while deleting task. Please try again.');
+    return false;
   }
 };
 

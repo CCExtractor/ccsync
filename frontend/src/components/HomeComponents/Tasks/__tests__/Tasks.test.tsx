@@ -30,9 +30,9 @@ jest.mock('../tasks-utils', () => {
   const originalModule = jest.requireActual('../tasks-utils');
   return {
     ...originalModule, // Includes all real functions like sortTasksById
-    markTaskAsCompleted: jest.fn(),
+    markTaskAsCompleted: jest.fn().mockResolvedValue(true),
     bulkMarkTasksAsCompleted: jest.fn().mockResolvedValue(true),
-    markTaskAsDeleted: jest.fn(),
+    markTaskAsDeleted: jest.fn().mockResolvedValue(true),
     bulkMarkTasksAsDeleted: jest.fn().mockResolvedValue(true),
     getTimeSinceLastSync: jest
       .fn()
@@ -1152,6 +1152,114 @@ describe('Tasks Component', () => {
     await waitFor(() => {
       const row = screen.getByTestId('task-row-12');
       expect(row).toHaveClass('border-l-red-500');
+    });
+  });
+
+  test('does not mark task as unsynced when completion fails', async () => {
+    const utils = require('../tasks-utils');
+    utils.markTaskAsCompleted.mockResolvedValueOnce(false);
+
+    render(<Tasks {...mockProps} />);
+
+    await screen.findByText('Task 12');
+    fireEvent.click(screen.getByText('Task 12'));
+
+    await waitFor(() => {
+      fireEvent.click(screen.getByLabelText('complete task'));
+    });
+
+    const yesButton = await screen.findByRole('button', { name: 'Yes' });
+    fireEvent.click(yesButton);
+
+    await waitFor(() => {
+      expect(utils.markTaskAsCompleted).toHaveBeenCalledWith(
+        mockProps.email,
+        mockProps.encryptionSecret,
+        mockProps.UUID,
+        'uuid-12'
+      );
+    });
+
+    await waitFor(() => {
+      const row = screen.getByTestId('task-row-12');
+      expect(row).not.toHaveClass('border-l-red-500');
+      const syncButton = document.getElementById('sync-task');
+      expect(within(syncButton!).queryByText('1')).not.toBeInTheDocument();
+    });
+  });
+
+  test('does not mark task as unsynced when deletion fails', async () => {
+    const utils = require('../tasks-utils');
+    utils.markTaskAsDeleted.mockResolvedValueOnce(false);
+
+    render(<Tasks {...mockProps} />);
+
+    await screen.findByText('Task 12');
+    fireEvent.click(screen.getByText('Task 12'));
+
+    await waitFor(() => {
+      fireEvent.click(screen.getByLabelText('delete task'));
+    });
+
+    const yesButton = await screen.findByRole('button', { name: 'Yes' });
+    fireEvent.click(yesButton);
+
+    await waitFor(() => {
+      expect(utils.markTaskAsDeleted).toHaveBeenCalledWith(
+        mockProps.email,
+        mockProps.encryptionSecret,
+        mockProps.UUID,
+        'uuid-12'
+      );
+    });
+
+    await waitFor(() => {
+      const row = screen.getByTestId('task-row-12');
+      expect(row).not.toHaveClass('border-l-red-500');
+      const syncButton = document.getElementById('sync-task');
+      expect(within(syncButton!).queryByText('1')).not.toBeInTheDocument();
+    });
+  });
+
+  test('keeps an existing unsynced marker when completion fails', async () => {
+    const utils = require('../tasks-utils');
+    utils.markTaskAsCompleted.mockResolvedValueOnce(false);
+
+    render(<Tasks {...mockProps} />);
+
+    await screen.findByText('Task 12');
+    fireEvent.click(screen.getByText('Task 12'));
+
+    await screen.findByText('Description:');
+    const descRow = screen
+      .getByText('Description:')
+      .closest('tr') as HTMLElement;
+    fireEvent.click(within(descRow).getByLabelText('edit'));
+
+    const input = await screen.findByDisplayValue('Task 12');
+    fireEvent.change(input, { target: { value: 'Updated Task 12' } });
+    fireEvent.click(screen.getByLabelText('save'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('task-row-12')).toHaveClass('border-l-red-500');
+    });
+
+    await waitFor(() => {
+      fireEvent.click(screen.getByLabelText('complete task'));
+    });
+
+    const yesButton = await screen.findByRole('button', { name: 'Yes' });
+    fireEvent.click(yesButton);
+
+    await waitFor(() => {
+      expect(utils.markTaskAsCompleted).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      const row = screen.getByTestId('task-row-12');
+      expect(row).toHaveClass('border-l-red-500');
+      const syncButton = document.getElementById('sync-task');
+      expect(within(syncButton!).getByText('1')).toBeInTheDocument();
     });
   });
 
