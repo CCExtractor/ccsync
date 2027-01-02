@@ -41,6 +41,9 @@ func TestEditTaskAnnotations(t *testing.T) {
 		{"null", `{"annotations":null}`, ""},
 		{"clear", `{"annotations":[]}`, "task-uuid denotate old note"},
 		{"replace", `{"annotations":[{"description":"new note"}]}`, "task-uuid denotate old note\ntask-uuid annotate new note"},
+		{"unchanged", `{"annotations":[{"description":"old note"}]}`, ""},
+		{"add", `{"annotations":[{"description":"old note"},{"description":"new note"}]}`, "task-uuid annotate new note"},
+		{"duplicate", `{"annotations":[{"description":"old note"},{"description":"old note"}]}`, "task-uuid annotate old note"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logFile := installFakeTask(t)

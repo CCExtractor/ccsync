@@ -117,4 +117,23 @@ describe('Annotation Editing', () => {
 
     expect(hooks.editTaskOnBackend).not.toHaveBeenCalled();
   });
+
+  test('should not send annotations when another field is edited', async () => {
+    mockTasks.forEach((t: any) => {
+      t.annotations = [{ entry: '20260101T000000Z', description: 'old note' }];
+    });
+    render(<Tasks {...createMockProps()} />);
+    await openTaskDialog('Task 12');
+
+    const descriptionRow = getRowAndClickEdit('Description:');
+    fireEvent.change(within(descriptionRow).getByLabelText('description'), {
+      target: { value: 'Renamed task' },
+    });
+    fireEvent.click(within(descriptionRow).getByLabelText('save'));
+
+    expect(hooks.editTaskOnBackend).toHaveBeenCalledTimes(1);
+    const request = hooks.editTaskOnBackend.mock.calls[0][0];
+    expect(request.description).toBe('Renamed task');
+    expect(request.annotations).toBeUndefined();
+  });
 });

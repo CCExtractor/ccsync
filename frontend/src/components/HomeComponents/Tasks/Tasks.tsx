@@ -445,7 +445,8 @@ export const Tasks = (
     depends: string[],
     due: string,
     recur: string,
-    annotations: Annotation[]
+    // Only pass this when annotations were edited: the backend replaces the whole list.
+    annotations?: Annotation[]
   ) {
     try {
       await editTaskOnBackend({
@@ -613,8 +614,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -637,8 +637,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -661,8 +660,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -685,8 +683,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -709,8 +706,7 @@ export const Tasks = (
       task.end,
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -733,8 +729,7 @@ export const Tasks = (
       task.end,
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -757,8 +752,7 @@ export const Tasks = (
       task.end,
       task.depends || [],
       task.due,
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 
@@ -780,8 +774,7 @@ export const Tasks = (
         task.end || '',
         depends,
         task.due || '',
-        task.recur || '',
-        task.annotations || []
+        task.recur || ''
       );
     } catch (error) {
       console.error('Failed to save dependencies:', error);
@@ -833,8 +826,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur,
-      task.annotations || []
+      task.recur
     );
   };
 
@@ -979,8 +971,7 @@ export const Tasks = (
       task.end || '',
       task.depends || [],
       task.due || '',
-      task.recur || '',
-      task.annotations || []
+      task.recur || ''
     );
   };
 

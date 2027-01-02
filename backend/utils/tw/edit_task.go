@@ -91,23 +91,35 @@ func EditTaskInTaskwarrior(
 	// An explicit empty list clears annotations. Omitted or null leaves them unchanged.
 	if annotations != nil {
 		output, err := utils.ExecTaskOutputInDir(tempDir, taskUUID, "export")
-		if err == nil {
-			var tasks []map[string]interface{}
-			if err := json.Unmarshal(output, &tasks); err == nil && len(tasks) > 0 {
-				if existingAnnotations, ok := tasks[0]["annotations"].([]interface{}); ok {
-					for _, ann := range existingAnnotations {
-						if annMap, ok := ann.(map[string]interface{}); ok {
-							if desc, ok := annMap["description"].(string); ok {
-								utils.ExecTaskInDir(tempDir, taskUUID, "denotate", desc)
-							}
-						}
-					}
+		if err != nil {
+			return fmt.Errorf("failed to read existing annotations: %v", err)
+		}
+		var tasks []models.Task
+		if err := json.Unmarshal(output, &tasks); err != nil {
+			return fmt.Errorf("failed to parse existing annotations: %v", err)
+		}
+
+		missing := make(map[string]int)
+		for _, annotation := range annotations {
+			if annotation.Description != "" {
+				missing[annotation.Description]++
+			}
+		}
+
+		// Re-adding an annotation resets its entry timestamp, so leave unchanged ones alone.
+		for _, task := range tasks {
+			for _, existing := range task.Annotations {
+				if missing[existing.Description] > 0 {
+					missing[existing.Description]--
+					continue
 				}
+				utils.ExecTaskInDir(tempDir, taskUUID, "denotate", existing.Description)
 			}
 		}
 
 		for _, annotation := range annotations {
-			if annotation.Description != "" {
+			if missing[annotation.Description] > 0 {
+				missing[annotation.Description]--
 				if err := utils.ExecTaskInDir(tempDir, taskUUID, "annotate", annotation.Description); err != nil {
 					return fmt.Errorf("failed to add annotation %s: %v", annotation.Description, err)
 				}
