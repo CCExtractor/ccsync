@@ -154,7 +154,7 @@ export const editTaskOnBackend = async ({
   depends: string[];
   due: string;
   recur: string;
-  annotations: { entry: string; description: string }[];
+  annotations?: { entry: string; description: string }[];
 }) => {
   const response = await fetch(`${backendURL}edit-task`, {
     method: 'POST',
