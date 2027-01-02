@@ -61,30 +61,21 @@ sudo systemctl start nginx
    sudo systemctl reload nginx
    ```
 
-### Step 4: Use production Docker Compose override
+### Step 4: Create the backend environment file
 
-The `production/docker-compose.production.yml` file binds all ports to localhost only, so nginx handles external traffic. Use it as an override file (do not modify the base `docker-compose.yml`):
+Generate a session key:
 
 ```bash
-# From the project root directory:
-docker compose -f docker-compose.yml -f production/docker-compose.production.yml up -d
+openssl rand -hex 32
 ```
 
-This applies the following port changes:
-| Service | Development | Production |
-|---------|-------------|------------|
-| frontend | `80:80` | `127.0.0.1:3000:80` |
-| backend | `8000:8000` | `127.0.0.1:8000:8000` |
-| syncserver | `8080:8080` | `127.0.0.1:8081:8080` |
+Create `backend/.env` (relative to the project root) and paste the generated value as `SESSION_KEY`. Commands such as `$(openssl ...)` are not run inside env files.
 
-### Step 5: Create environment files
-
-Create `.backend.env`:
 ```bash
 CLIENT_ID="your-google-client-id"
 CLIENT_SEC="your-google-client-secret"
 REDIRECT_URL_DEV="https://your-domain.com/auth/callback"
-SESSION_KEY="$(openssl rand -hex 32)"
+SESSION_KEY="paste-the-generated-key-here"
 FRONTEND_ORIGIN_DEV="https://your-domain.com"
 CONTAINER_ORIGIN="http://syncserver:8080/"
 ENV="production"
@@ -95,27 +86,28 @@ ENV="production"
 # TRUSTED_PROXIES="10.0.0.0/8,192.168.0.0/16"
 ```
 
-Create `.frontend.env` (see `example.frontend.env`):
-```bash
-VITE_BACKEND_URL="https://your-domain.com/"
-VITE_FRONTEND_URL="https://your-domain.com"
-VITE_CONTAINER_ORIGIN="https://your-domain.com:8080/"
-```
+> **Warning:** Earlier versions of this guide used `SESSION_KEY="$(openssl rand -hex 32)"`. If your env file contains that line, the key is that literal, public text. Replace it with a generated key and redeploy. Users will need to log in again.
 
-### Step 6: Configure Google OAuth
+### Step 5: Configure Google OAuth
 
 In Google Cloud Console, add the redirect URI:
 - `https://your-domain.com/auth/callback`
 
-### Step 7: Deploy
+### Step 6: Deploy
+
+The `production/docker-compose.production.yml` file binds all ports to localhost only, so nginx handles external traffic. Use it as an override file (do not modify the base `docker-compose.yml`):
 
 ```bash
-# Pull latest images
-docker compose pull
-
-# Start with production override (localhost-only ports)
-docker compose -f docker-compose.yml -f production/docker-compose.production.yml up -d
+# From the project root directory:
+docker compose -f docker-compose.yml -f production/docker-compose.production.yml up -d --build
 ```
+
+This builds the frontend and backend from source and applies the following port changes:
+| Service | Development | Production |
+|---------|-------------|------------|
+| frontend | `80:80` | `127.0.0.1:3000:80` |
+| backend | `8000:8000` | `127.0.0.1:8000:8000` |
+| syncserver | `8080:8080` | `127.0.0.1:8081:8080` |
 
 Your CCSync instance should now be available at `https://your-domain.com`
 
